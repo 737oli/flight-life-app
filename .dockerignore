@@ -1,0 +1,17 @@
+.git
+.expo
+.env
+.env.*
+node_modules
+dist
+web-build
+coverage
+rosters
+runtime
+logs
+*.pem
+*.key
+*.log
+**/*.pdf
+**/*.sqlite*
+.DS_Store

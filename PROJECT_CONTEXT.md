@@ -114,10 +114,10 @@ The import must preserve existing parsed data outside the newly imported roster 
 
 - Frontend: Expo, React Native, Expo Router, TypeScript, npm.
 - Backend: Python, FastAPI, SQLAlchemy, Alembic, SQLite.
-- Deployment target: Raspberry Pi with Docker Compose.
-- Remote access for v1: Tailscale VPN to the Raspberry Pi backend.
+- Deployment target: Raspberry Pi with Docker Compose for both the backend and Expo PWA.
+- Remote access for v1: Tailscale Serve provides an HTTPS URL for the PWA within the tailnet.
 - Later remote exposure: Cloudflare Tunnel only after authentication/security is designed.
-- Frontend install path: Expo Go/development build during development, then EAS internal distribution or TestFlight for operational testing.
+- Frontend install path: add the HTTPS PWA to the iPhone Home Screen. Expo Go and native builds are available for development.
 
 The backend owns parsing, persistence, import merge rules, live AF/KLM API calls, traffic/weather provider calls, OpenAI calls, credentials, preferences, deterministic decisions, and decision-advisor context. The frontend owns mobile presentation, upload UI, settings UI, calendar agenda UI, decision panes, and a read-only fallback cache of the last successful 7-day schedule response.
 
@@ -179,7 +179,7 @@ Real roster PDFs may be used locally for parser development and manual QA, but c
 
 ## Current Source Code Status
 
-The backend currently contains a FastAPI app, parser modules for extracting NetLine/Crew roster PDF information, a parser normalization boundary, SQLite persistence with SQLAlchemy/Alembic, a roster upload/import endpoint, date-scoped import merge behavior, current/recent import history APIs, source-PDF deletion, next-7-days and date-range schedule APIs, backend-owned preferences, a deterministic stay-vs-home decision engine with TomTom commute reasoning and preference fallback, backend-only time-specific traffic context with TomTom, backend-only weather context with Open-Meteo summaries, a compact decision context builder, an on-demand OpenAI structured decision advisor endpoint with short-lived cache, a privacy-safe operational readiness endpoint, a backend-only AF/KLM FlightStatus client, a 90-minute operations enrichment API, layout-aware parser coverage for alphanumeric aircraft codes and split flight-number tokens, a guard against text-extraction false-positive flight legs, and a Docker Compose deployment shape for Raspberry Pi/Tailscale backend testing.
+The backend currently contains a FastAPI app, parser modules for extracting NetLine/Crew roster PDF information, a parser normalization boundary, SQLite persistence with SQLAlchemy/Alembic, a roster upload/import endpoint, date-scoped import merge behavior, current/recent import history APIs, source-PDF deletion, next-7-days and date-range schedule APIs, backend-owned preferences, a deterministic stay-vs-home decision engine with TomTom commute reasoning and preference fallback, backend-only time-specific traffic context with TomTom, backend-only weather context with Open-Meteo summaries, a compact decision context builder, an on-demand OpenAI structured decision advisor endpoint with short-lived cache, a privacy-safe operational readiness endpoint, a backend-only AF/KLM FlightStatus client, a 90-minute operations enrichment API, layout-aware parser coverage for alphanumeric aircraft codes and split flight-number tokens, a guard against text-extraction false-positive flight legs, and a Docker Compose stack shared with the Expo PWA for Raspberry Pi deployment over Tailscale.
 
 The frontend currently contains a backend-driven Home dashboard, Settings roster import, current roster/import history display, source-PDF deletion flow with in-app confirmation, local cached-data reset, backend configuration, operational readiness display, Decisions integration with manual overrides across the current/future imported roster period, an AI advisor panel inside decision surfaces, operations chips/detail panels, a Calendar tab that renders the full imported roster period as a mobile agenda, Jest/ts-jest presenter tests for DTO-to-render-model behavior, and backend API-client/cache tests for URL normalization, readiness behavior, offline health fallback behavior, source-PDF deletion behavior, and local cache clearing.
 

@@ -1,126 +1,45 @@
-# Raspberry Pi Backend Deployment
+# Raspberry Pi Deployment
 
-## Goal
+Flight Life runs two services in one Docker Compose project. FastAPI owns the roster and its SQLite database. Nginx serves the installable Expo web app and proxies its same-origin `/api/` requests to FastAPI on the Compose network.
 
-Run the Flight Life App backend on a Raspberry Pi with Docker Compose, reachable from the iPhone app through Tailscale for private operational testing.
+## Start the stack
 
-This deploys the backend only. Expo/iPhone remains the primary frontend path, and Pi-hosted web is not part of the current mobile-first deployment path.
-
-## Privacy Boundary
-
-Keep this backend private. Do not expose it publicly through router port forwarding or Cloudflare Tunnel until authentication/security is designed.
-
-Version 1 remote access should be:
-
-- Raspberry Pi on the same Tailscale tailnet as the iPhone;
-- backend bound on the Pi so Tailscale clients can reach it;
-- API URL configured in the app Settings screen.
-
-## Files
-
-- `Dockerfile` builds the backend image.
-- `docker-compose.yml` runs the backend service.
-- `requirements-runtime.txt` keeps the runtime image focused on API/parser dependencies.
-- `deploy/pi.env.example` documents local Compose settings.
-- `.dockerignore` keeps private PDFs, SQLite files, logs, env files, and virtualenvs out of the image build context.
-
-## Runtime State
-
-Docker Compose uses named volumes:
-
-- `flight_life_runtime` mounted at `/app/runtime` for SQLite;
-- `flight_life_rosters` mounted at `/app/rosters` for uploaded PDFs;
-- `flight_life_logs` mounted at `/app/logs` for runtime logs.
-
-The container runs `alembic upgrade head` before starting the API, so a new empty SQLite volume is initialized automatically.
-
-`docker-compose.yml` also passes optional `AFKLM_API_KEY` and `AFKLM_API_BASE_URL` values from the ignored `.env` file into the container for live operations testing.
-
-Future decision-context provider keys, such as TomTom and OpenAI, must follow the same backend-only `.env` rule. Exact home coordinates should live only in backend local config/database and must not be committed. For Pi testing, set `FLIGHT_LIFE_HOME_LATITUDE`, `FLIGHT_LIFE_HOME_LONGITUDE`, and `TOMTOM_API_KEY` in the ignored `.env` file only.
-
-## Local Smoke Test
-
-From `flight-life-app-server/`:
+Clone or pull the `737oli/flight-life-app-server` and `737oli/flight-life-app` repositories into sibling directories with those names. From `flight-life-app-server/`:
 
 ```bash
-cp deploy/pi.env.example .env
-docker compose build
-docker compose up -d
+test -e .env || cp deploy/pi.env.example .env
+docker compose up -d --build --wait
+curl -fsS http://127.0.0.1:8090/api/health
 ```
 
-In another terminal:
+Open [Flight Life on localhost](http://127.0.0.1:8090). Settings defaults to `/api` in the Compose build, so the browser uses the same origin for the app and API. If the browser already has a saved API override, enter `/api` in Settings and tap **Check**.
 
-```bash
-curl http://127.0.0.1:8010/health
-```
+The web service binds to loopback. Set `FLIGHT_LIFE_WEB_PORT` in the backend's ignored `.env` if another process uses port 8090. The optional direct backend port defaults to `127.0.0.1:8010`. Keep that binding for PWA-only use. Existing native clients can still use their configured backend address when `FLIGHT_LIFE_BIND_HOST` is set to the Pi's Tailscale IP. Start only the API with `docker compose up -d --build backend` when needed.
 
-Expected response:
+## Install on iPhone over Tailscale
 
-```json
-{"status":"ok","service":"flight-life-app-server"}
-```
-
-Stop the service:
-
-```bash
-docker compose down
-```
-
-Do not use `docker compose down -v` unless you intentionally want to delete the local SQLite database and uploaded PDFs stored in Compose volumes.
-
-## Raspberry Pi Setup
-
-1. Install Docker Engine and Docker Compose on the Raspberry Pi.
-2. Install and authenticate Tailscale on the Pi.
-3. Clone or pull `737oli/flight-life-app-server`.
-4. Create the ignored Compose env file:
+1. Install Docker with Compose and connect the Pi and iPhone to your Tailscale network. Enable MagicDNS and HTTPS certificates for the tailnet.
+2. Start the stack on the Pi. Publish the loopback web port within the tailnet using Tailscale Serve:
 
    ```bash
-   cp deploy/pi.env.example .env
+   sudo tailscale serve --bg http://127.0.0.1:8090
+   tailscale serve status
    ```
 
-5. Keep the default Pi binding for Tailscale testing and add AF/KLM credentials only if live operations testing is needed:
+3. Open the HTTPS URL printed by Tailscale in Safari. Use **Share → Add to Home Screen** and open Flight Life from the installed icon. Open **Settings** and tap **Check**, then verify Home, Calendar, and Decisions.
+4. After the first online load, test reopening Home while offline. The service worker saves the app shell. Home can display its last successful schedule from the app's local cache. Refresh, uploads, live operations, and decision updates require the backend.
 
-   ```bash
-   FLIGHT_LIFE_BIND_HOST=0.0.0.0
-   FLIGHT_LIFE_PORT=8010
-   AFKLM_API_KEY=<local-private-key>
-   AFKLM_API_BASE_URL=https://api.airfranceklm.com/opendata
-   ```
+Tailscale Serve keeps access within the tailnet. Use tailnet policy to limit access to the intended devices. Keep Tailscale Funnel, public port forwarding, and public tunnels off for this deployment. The app expects the root of its HTTPS origin.
 
-6. Start the backend:
+## Runtime state
 
-   ```bash
-   docker compose up -d --build
-   ```
+The Compose project uses the existing named volumes:
 
-7. Find the Pi Tailscale hostname or IP:
+- `flight_life_runtime` at `/app/runtime` for SQLite.
+- `flight_life_rosters` at `/app/rosters` for uploaded PDFs.
+- `flight_life_logs` at `/app/logs` for runtime logs.
 
-   ```bash
-   tailscale status
-   ```
-
-8. From a Tailscale-connected device, test:
-
-   ```bash
-   curl http://<pi-tailscale-name-or-ip>:8010/health
-   ```
-
-9. Optionally run the backend smoke helper from another Tailscale-connected machine:
-
-   ```bash
-   scripts/tailscale-smoke-check.sh http://<pi-tailscale-name-or-ip>:8010 rosters/<local-private-roster>.pdf
-   ```
-
-   This checks `/health`, optionally imports a private local roster PDF, and fetches `/schedule/next-7-days`.
-
-10. In the iPhone app Settings screen, set API URL to:
-
-   ```text
-   http://<pi-tailscale-name-or-ip>:8010
-   ```
-
-Then tap Check. Roster import and Home schedule fetches use that stored URL. The final Tailscale acceptance check is the real iPhone path: Settings connection check, roster import, then Home refresh over the Pi URL.
+The backend runs `alembic upgrade head` on startup. Run Compose from the existing backend checkout using the same project name to keep the current volumes. Use `docker compose down` to stop the stack while retaining data. Keep provider credentials and the shared roster token in the backend's ignored `.env`. Browser API responses bypass the service worker and the proxy marks them `no-store`.
 
 ## Switch to the Flight desk roster
 

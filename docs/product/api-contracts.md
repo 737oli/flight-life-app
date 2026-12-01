@@ -10,6 +10,8 @@ Base local backend URL:
 http://127.0.0.1:8010
 ```
 
+The Compose PWA uses the same paths under the same-origin `/api` prefix. Nginx forwards requests to FastAPI and marks responses `Cache-Control: no-store`.
+
 ## Source-Of-Truth Rules
 
 - Roster PDFs define the planned schedule.

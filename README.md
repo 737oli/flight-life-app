@@ -2,7 +2,7 @@
 
 Mobile-first Expo app for a private personal flight-duty companion. The app uploads roster PDFs through Settings, reads the parsed backend schedule, keeps a read-only fallback cache for Home, and shows live operations annotations only through the backend.
 
-The primary target is iPhone with Expo Go or a development/internal build. Web is useful for development and emergency access, but Pi-hosted web is not part of the current mobile-first deployment path.
+The production web build is an installable PWA served by Docker Compose with the FastAPI backend. Follow the [deployment guide](docs/product/raspberry-pi-deployment.md) to start the stack or install on iPhone over Tailscale. Expo Go and native builds remain available for development.
 
 ## Current Scope
 
@@ -14,7 +14,7 @@ The primary target is iPhone with Expo Go or a development/internal build. Web i
 
 ## Requirements
 
-- Node.js 18+.
+- Node.js 22 for local Expo development and production web builds.
 - npm.
 - Xcode for iOS simulator testing on macOS.
 - Expo Go for fast device testing, or an EAS internal/TestFlight build once native configuration settles.
@@ -38,6 +38,7 @@ Useful scripts:
 npm run ios      # iOS simulator
 npm run android  # Android emulator
 npm run web      # React Native Web on port 8090
+npm run build:web # Expo web export with a service worker
 npm run lan      # Expo LAN mode on port 8090
 npm run test     # Jest/ts-jest presenter tests
 npm run typecheck # TypeScript check
@@ -48,7 +49,7 @@ All Expo scripts use port `8090` so this project can run beside other local apps
 
 ## Backend URL
 
-Default backend URL:
+The Compose PWA uses same-origin `/api`. The default for Expo development and native builds is:
 
 ```text
 http://127.0.0.1:8010

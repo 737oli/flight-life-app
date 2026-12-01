@@ -8,6 +8,7 @@
     "android": "expo start --android --port 8090",
     "ios": "expo start --ios --port 8090",
     "web": "expo start --web --port 8090",
+    "build:web": "expo export --platform web && node scripts/build-service-worker.mjs",
     "lint": "expo lint",
     "lan": "expo start --lan --port 8090",
     "test": "jest --runInBand",
