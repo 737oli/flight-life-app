@@ -4,6 +4,8 @@ import type {
   FlightOperationsResponse,
   OperationsLiveData,
   OperationsWalkingStart,
+  AmsTurnaround,
+  ScheduleFlight,
 } from "@/services/backendApi";
 
 const OPERATIONS_SNAPSHOT_CACHE_KEY = "flightLife.operationsSnapshots.v1";
@@ -14,7 +16,12 @@ export type OperationAnnotation = {
   source: OperationAnnotationSource;
   captured_at: string | null;
   flight_leg_id: number;
+  schedule_key?: string;
   parking_position: string | null;
+  crew_transport?: OperationsLiveData["crew_transport"];
+  tobt?: string | null;
+  turnaround?: AmsTurnaround | null;
+  following_turnaround?: AmsTurnaround | null;
   ctot: string | null;
   tsat: string | null;
   previous_flight_arrival: string | null;
@@ -55,10 +62,25 @@ export const buildLiveOperationAnnotation = (
     source: "live",
     captured_at: capturedAt,
     flight_leg_id: operations.flight_leg_id,
+    schedule_key: scheduleKey(operations.scheduled.departure_date, operations.scheduled.flight_number,
+      operations.scheduled.dep_airport, operations.scheduled.arr_airport, operations.scheduled.departure_time),
     walking_start: operations.walking_start,
+    turnaround: operations.turnaround,
+    following_turnaround: operations.following_turnaround,
     ...annotationFieldsFromLive(operations.live),
   };
 };
+
+function scheduleKey(date: string, number: string, from: string, to: string, time: string | null) {
+  return [date, number, from, to, time].join("|");
+}
+
+export function snapshotMatchesFlight(snapshot: CachedOperationSnapshot, flight: ScheduleFlight, day: string) {
+  // Pre-turnaround snapshots only contain historical annotations, not movement instructions.
+  return !snapshot.schedule_key || snapshot.schedule_key === scheduleKey(
+    flight.departure_at_utc?.slice(0, 10) ?? day, flight.flight_number, flight.dep_airport, flight.arr_airport,
+    flight.scheduled_departure_time);
+}
 
 export const saveOperationSnapshot = async (
   operations: FlightOperationsResponse
@@ -115,6 +137,8 @@ export const formatSignedMinutes = (minutes: number): string =>
 
 const annotationFieldsFromLive = (live: OperationsLiveData) => ({
   parking_position: live.parking_position,
+  crew_transport: live.crew_transport,
+  tobt: live.tobt,
   ctot: live.ctot,
   tsat: live.tsat,
   previous_flight_arrival: live.previous_flight_arrival,

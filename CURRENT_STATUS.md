@@ -10,6 +10,7 @@ The app has a working private single-user baseline:
 - Frontend shows Home, Calendar, Decisions, Settings Duty Plan preview and import from Flight desk, local data reset, provider readiness, operations panels, deterministic decision surfaces with TomTom commute reasoning when available, and on-demand AI advisor context.
 - Shared docs are tracked in both child repositories, with the backend repo as the canonical source.
 - Docker Compose runs FastAPI and the installable Expo PWA. Tailscale Serve provides the private HTTPS install URL on Raspberry Pi.
+- Home includes the [AMS departure and turnaround brief](docs/product/api-contracts.md#ams-departure-and-turnaround), stand-based transport chips, and a popup-only countdown. Validate live target availability and the inbound on-block observation during an actual AMS turn.
 
 ## Active Milestone
 

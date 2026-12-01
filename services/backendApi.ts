@@ -131,6 +131,8 @@ export type PreferencesResponse = {
 export type PreferencesUpdate = Partial<Omit<FlightLifePreferences, "updated_at">>;
 
 export type ScheduleFlight = {
+  turnaround?: AmsTurnaround | null;
+  operations_departure_at?: string;
   flight_leg_id?: number;
   sequence: number;
   flight_number: string;
@@ -256,6 +258,8 @@ export type OperationsWalkingStart = {
 };
 
 export type OperationsLiveData = {
+  crew_transport?: "bus" | "walk" | null;
+  tobt?: string | null;
   flight_number: string | null;
   carrier_code: string | null;
   departure_airport: string | null;
@@ -275,6 +279,8 @@ export type OperationsLiveData = {
 };
 
 export type FlightOperationsResponse = {
+  turnaround?: AmsTurnaround | null;
+  following_turnaround?: AmsTurnaround | null;
   flight_leg_id: number;
   status: "scheduled_only" | "ok" | "live_unavailable" | string;
   eligibility: "outside_window" | "eligible" | "not_eligible" | string;
@@ -284,6 +290,21 @@ export type FlightOperationsResponse = {
   walking_start: OperationsWalkingStart;
   live: OperationsLiveData | null;
   warnings: string[];
+};
+
+export type AmsTurnaround = {
+  basis: string;
+  inbound_id: number;
+  outbound_id: number;
+  on_blocks_at: string | null;
+  at_bmc: string | null;
+  leave_bmc_at: string | null;
+  on_blocks_source: "actual" | "estimated" | "scheduled";
+  departure_source: "tobt" | "scheduled";
+  minutes_at_bmc: number | null;
+  minimum_minutes: number;
+  worth_visit: boolean | null;
+  provisional: boolean;
 };
 
 export type StayVsHomeChoice = "go_home" | "stay_outstation";

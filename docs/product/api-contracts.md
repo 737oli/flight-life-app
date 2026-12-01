@@ -50,6 +50,15 @@ The Compose PWA uses the same paths under the same-origin `/api` prefix. Nginx f
 - Refresh returns `status`, `changed_dates`, and `last_successful_refresh`. Older publications and unresolved conflicts preserve the saved baseline. Gaps never imply an off day or cancellation. A complete newer day may remove legs. A failed fetch leaves the snapshot intact. An empty feed returns `coverage_unavailable` and keeps the last successful refresh timestamp.
 - A shared duty window crossing a gap, stale date, or conflict needs decision review. Existing confirmed manual choices remain visible. Providers use full UTC schedule times, and the AI advisor is unavailable until roster coverage supports the decision.
 
+## AMS Departure And Turnaround
+
+- A schedule flight may carry a planned `turnaround` for the immediately preceding operating leg arriving at AMS in the same duty. Aircraft registration is not an eligibility condition. Schedule requests never fetch live data.
+- The outbound operations response can refine that brief inside the 90-minute window. When needed, the backend looks up the **crew's inbound leg** by flight, route and scheduled arrival window, not the outbound aircraft's previous arrival. An already eligible inbound can also supply a provisional `following_turnaround`.
+- `on_blocks_source` is actual, estimated, or scheduled (not touchdown). `departure_source` is TOBT or scheduled (not TSAT). The backend adds 20 minutes to on-blocks, subtracts the AMS leave buffer (default 50 minutes) from the outbound target, and returns both instants, usable minutes and an inclusive 30-minute threshold. Negative visit durations display as zero. Estimates, stale coverage and cached observations are marked provisional.
+- Shared publications provide UTC instants. For legacy PDFs with undated clocks, set `FLIGHT_LIFE_ROSTER_CLOCK_ZONE` **only to the known roster time zone** (e.g. `UTC` for UTC rosters). Without a known zone, wall-clock times remain labeled as roster time; the UI does not invent an absolute countdown or subtract incomparable clocks.
+- Live `tobt` and `crew_transport` are optional. Transport uses the **departure parking position**, never a passenger gate: A/Y, B91-B95 and D88-D95 use the bus from C02; other numbered B/C/D positions use walk. Unknown positions do not imply walk. On Home the chip is `Bus B93` or `Walk B24`; the popup carries the pickup detail. Roster facts remain unchanged.
+- Home opens the outbound flight sheet from the between-legs reference. The countdown runs locally only in the sheet. No background polling, notifications or native Live Activity is required.
+
 ## Frontend Contract Boundary
 
 The TypeScript API boundary lives in `flight-life-app/services/backendApi.ts`. When a backend DTO changes, update:

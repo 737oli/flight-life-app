@@ -1,5 +1,7 @@
 import Colors from "@/constants/Colors";
 import { AiAdvisorPanel } from "@/components/AiAdvisorPanel";
+import { TurnaroundDetails, TurnaroundReference } from "@/components/AmsTurnaround";
+import { aircraftChip, selectBrief, standChip, timingLabel } from "@/services/turnaroundPresentation";
 import {
   fetchFlightOperations,
   fetchNextSevenDaysSchedule,
@@ -29,6 +31,7 @@ import {
   loadOperationSnapshots,
   OperationAnnotation,
   saveOperationSnapshot,
+  snapshotMatchesFlight,
 } from "@/services/operationsSnapshotCache";
 import { flightMovementLabel, formatRosterInstant, rosterCoverageLabel, rosterSourceNotice } from "@/services/rosterPresentation";
 import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
@@ -57,6 +60,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Modal,
   RefreshControl,
   ScrollView,
@@ -75,6 +79,7 @@ type ScheduleSource = "backend" | "cache" | "empty";
 type FlightSelection = {
   day: ScheduleDay;
   flight: ScheduleFlight;
+  focusTurnaround?: boolean;
 };
 
 type OperationState = {
@@ -156,6 +161,8 @@ export default function TodayScreen() {
   }, [clearDecisionSummaries]);
 
   const latestLoad = useRef(0);
+  const pendingOps = useRef(new Set<number>());
+  const lastOpsFetch = useRef(new Map<number, number>());
   const loadSchedule = useCallback(async (asRefresh = false) => {
     const requestId = ++latestLoad.current;
     setToday(amsterdamIsoDate());
@@ -179,10 +186,19 @@ export default function TodayScreen() {
     try {
       const response = await fetchNextSevenDaysSchedule();
       if (requestId !== latestLoad.current) return;
+      lastOpsFetch.current.clear();
+      setOperationStates({});
       setSchedule(response);
+      setSelectedFlight(selected => {
+        if (!selected) return null;
+        const day = response.days.find(item => item.date === selected.day.date);
+        const flight = day?.flights.find(item => item.flight_leg_id === selected.flight.flight_leg_id &&
+          item.sequence === selected.flight.sequence && item.flight_number === selected.flight.flight_number);
+        return day && flight ? { ...selected, day, flight } : null;
+      });
       setSource(response.status === "empty" ? "empty" : "backend");
       setErrorMessage(null);
-      const snapshots = await loadOperationSnapshots(flightLegIdsForSchedule(response));
+      const snapshots = await scheduleSnapshots(response);
       if (requestId !== latestLoad.current) return;
       setOperationSnapshots(snapshots);
       if (response.status !== "empty") {
@@ -196,12 +212,13 @@ export default function TodayScreen() {
     } catch (error) {
       const cache = await loadScheduleCache().catch(() => null);
       if (requestId !== latestLoad.current) return;
+      setOperationStates({});
       if (cache) {
         setCachedSchedule(cache);
         setSchedule(cache.schedule);
         setSource("cache");
         setErrorMessage("Backend unavailable");
-        const snapshots = await loadOperationSnapshots(flightLegIdsForSchedule(cache.schedule));
+        const snapshots = await scheduleSnapshots(cache.schedule);
         if (requestId !== latestLoad.current) return;
         setOperationSnapshots(snapshots);
         clearDecisionSummaries();
@@ -226,10 +243,13 @@ export default function TodayScreen() {
         return;
       }
 
-      const existingState = operationStates[flightLegId];
-      if (!force && (existingState?.loading || existingState?.data)) {
+      if (pendingOps.current.has(flightLegId) ||
+          (!force && Date.now() - (lastOpsFetch.current.get(flightLegId) ?? 0) < 55_000)) {
         return;
       }
+      const requestId = latestLoad.current;
+      pendingOps.current.add(flightLegId);
+      lastOpsFetch.current.set(flightLegId, Date.now());
 
       setOperationStates((current) => ({
         ...current,
@@ -242,7 +262,9 @@ export default function TodayScreen() {
 
       try {
         const operations = await fetchFlightOperations(flightLegId);
-        const snapshot = await saveOperationSnapshot(operations);
+        if (requestId !== latestLoad.current) return;
+        const snapshot = await saveOperationSnapshot(operations).catch(() => null);
+        if (requestId !== latestLoad.current) return;
         setOperationStates((current) => ({
           ...current,
           [flightLegId]: {
@@ -258,17 +280,20 @@ export default function TodayScreen() {
           }));
         }
       } catch (error) {
+        if (requestId !== latestLoad.current) return;
         setOperationStates((current) => ({
           ...current,
           [flightLegId]: {
-            data: current[flightLegId]?.data ?? null,
+            data: null,
             loading: false,
             error: error instanceof Error ? error.message : "Operations unavailable",
           },
         }));
+      } finally {
+        pendingOps.current.delete(flightLegId);
       }
     },
-    [operationStates]
+    []
   );
 
   useEffect(() => {
@@ -277,20 +302,41 @@ export default function TodayScreen() {
     }
   }, [focused, loadSchedule, rosterRevision]);
 
+  const [opsClock, setOpsClock] = useState(Date.now);
+  useEffect(() => {
+    if (!focused || source !== "backend") return;
+    const tick = () => { if (AppState.currentState !== "background" && AppState.currentState !== "inactive") setOpsClock(Date.now()); };
+    tick();
+    const timer = setInterval(tick, 60_000);
+    const subscription = AppState.addEventListener("change", (state) => { if (state === "active") tick(); });
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, [focused, source]);
   const nextOperationalFlight = useMemo(
-    () => (schedule && source === "backend" ? findNextOperationalFlight(schedule.days) : null),
-    [schedule, source]
+    () => (focused && schedule && source === "backend" ? findNextOperationalFlight(schedule.days, opsClock) : null),
+    [schedule, focused, source, opsClock]
   );
+  useEffect(() => {
+    setOperationStates(states => {
+      const expired = Object.entries(states).filter(([, state]) => {
+        const departure = state.data?.scheduled.departure_at;
+        return state.data?.live && departure && Date.parse(departure) < opsClock;
+      });
+      if (!expired.length) return states;
+      const revised = { ...states };
+      for (const [id] of expired) delete revised[Number(id)];
+      return revised;
+    });
+  }, [opsClock]);
 
   useEffect(() => {
     if (nextOperationalFlight?.flight.flight_leg_id) {
       loadOperations(nextOperationalFlight.flight.flight_leg_id);
     }
-  }, [loadOperations, nextOperationalFlight?.flight.flight_leg_id]);
+  }, [loadOperations, nextOperationalFlight, opsClock]);
 
   const handleFlightPress = useCallback(
-    (day: ScheduleDay, flight: ScheduleFlight) => {
-      setSelectedFlight({ day, flight });
+    (day: ScheduleDay, flight: ScheduleFlight, focusTurnaround = false) => {
+      setSelectedFlight({ day, flight, focusTurnaround });
       if (source === "backend") {
         loadOperations(flight.flight_leg_id);
       }
@@ -396,6 +442,8 @@ export default function TodayScreen() {
       </ScrollView>
 
       <FlightDetailModal
+        key={selectedFlight ? `${selectedFlight.day.date}-${selectedFlight.flight.sequence}` : "closed"}
+        brief={selectedFlight && briefFor(selectedFlight.day, selectedFlight.flight, operationStates, operationSnapshots, source === "cache")}
         canLoadOperations={source === "backend"}
         operationState={
           selectedFlight?.flight.flight_leg_id
@@ -460,7 +508,7 @@ function ScheduleDayCard({
   operationSnapshots: Record<number, CachedOperationSnapshot>;
   operationStates: Record<number, OperationState>;
   onDecisionPress: (summary: DecisionSummary) => void;
-  onFlightPress: (day: ScheduleDay, flight: ScheduleFlight) => void;
+  onFlightPress: (day: ScheduleDay, flight: ScheduleFlight, focusTurnaround?: boolean) => void;
 }) {
   const dayModel = buildScheduleDayCardModel(day);
   const coverage = rosterCoverageLabel(day);
@@ -507,6 +555,7 @@ function ScheduleDayCard({
 
                 const duty = dutyStarts?.get(flight.sequence);
                 const movement = flightMovementLabel(flight);
+                const brief = briefFor(day, flight, operationStates, operationSnapshots, false);
                 return (
                 <React.Fragment key={`${day.date}-${flight.sequence}-${flight.flight_number}`}>
                 {duty && (
@@ -514,10 +563,11 @@ function ScheduleDayCard({
                     Duty {duty.sequence} · {formatRosterInstant(duty.start_at_utc, day.date)}
                   </Text>
                 )}
+                {brief && <TurnaroundReference brief={brief} onPress={() => onFlightPress(day, flight, true)} />}
                 <TouchableOpacity
                   accessibilityRole="button"
                   onPress={() => onFlightPress(day, flight)}
-                  style={styles.flightRow}
+                  style={[styles.flightRow, flightLegId === highlightedFlightLegId && { borderColor: Colors.light.tint }]}
                 >
                   <Plane color={Colors.light.tint} size={16} />
                   <View style={styles.flightMain}>
@@ -530,6 +580,7 @@ function ScheduleDayCard({
                     </Text>
                     {showOperations && (
                       <OperationsChips
+                        plannedType={flight.aircraft_code}
                         annotation={annotation}
                         loading={operationState?.loading ?? false}
                       />
@@ -627,25 +678,23 @@ function DecisionReference({
 
 function OperationsChips({
   annotation,
+  plannedType,
   loading,
 }: {
   annotation: OperationAnnotation | null;
+  plannedType: string | null;
   loading: boolean;
 }) {
   const isLastKnown = annotation?.source === "last_known";
+  const stand = standChip(annotation?.parking_position, annotation?.crew_transport);
+  const aircraft = annotation && aircraftChip(annotation.aircraft_registration, annotation.aircraft_type, plannedType);
   const chips = [
     isLastKnown ? { label: "Last known", tone: "muted" } : null,
-    annotation?.parking_position ? { label: `Stand ${annotation.parking_position}`, tone: "neutral" } : null,
-    annotation?.aircraft_registration
-      ? {
-          label: [annotation.aircraft_registration, annotation.aircraft_type].filter(Boolean).join(" "),
-          tone: "neutral",
-        }
-      : annotation?.aircraft_type
-        ? { label: annotation.aircraft_type, tone: "neutral" }
-        : null,
-    annotation?.ctot ? { label: `CTOT ${formatOpsTime(annotation.ctot)}`, tone: "purple" } : null,
+    stand ? { label: stand, tone: "neutral" } : null,
+    aircraft ? { label: aircraft, tone: "neutral" } : null,
+    annotation?.tobt ? { label: `TOBT ${formatOpsTime(annotation.tobt)}`, tone: "purple" } : null,
     annotation?.tsat ? { label: `TSAT ${formatOpsTime(annotation.tsat)}`, tone: "purple" } : null,
+    annotation?.ctot ? { label: `CTOT ${formatOpsTime(annotation.ctot)}`, tone: "purple" } : null,
     typeof annotation?.departure_delay_minutes === "number" && annotation.departure_delay_minutes !== 0
       ? { label: `Dep ${formatSignedMinutes(annotation.departure_delay_minutes)}`, tone: "warning" }
       : null,
@@ -654,7 +703,7 @@ function OperationsChips({
       : null,
   ].filter((chip): chip is { label: string; tone: string } => Boolean(chip));
 
-  if (loading) {
+  if (loading && !chips.length) {
     return (
       <View style={styles.opsChipRow}>
         <View style={styles.opsChip}>
@@ -733,7 +782,7 @@ function DecisionDetailModal({
               {day.duty?.start ? ` from ${formatRosterTime(day.duty.start)}` : ""}
             </Text>
           </View>
-          <TouchableOpacity accessibilityRole="button" onPress={onClose} style={styles.iconButton}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close decision details" onPress={onClose} style={styles.iconButton}>
             <X color={Colors.light.text} size={22} />
           </TouchableOpacity>
         </View>
@@ -816,6 +865,7 @@ function DecisionDetailModal({
 }
 
 function FlightDetailModal({
+  brief,
   canLoadOperations,
   operationSnapshot,
   operationState,
@@ -824,6 +874,7 @@ function FlightDetailModal({
   selection,
   visible,
 }: {
+  brief: ReturnType<typeof selectBrief>;
   canLoadOperations: boolean;
   operationSnapshot?: CachedOperationSnapshot;
   operationState?: OperationState;
@@ -836,6 +887,8 @@ function FlightDetailModal({
   const day = selection?.day ?? null;
   const operations = operationState?.data ?? null;
   const annotation = getOperationAnnotation(operations, operationSnapshot ?? null);
+  const scroll = useRef<ScrollView>(null);
+  const initialScroll = useRef(Boolean(selection?.focusTurnaround));
 
   return (
     <Modal animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet" visible={visible}>
@@ -850,12 +903,12 @@ function FlightDetailModal({
               </Text>
             )}
           </View>
-          <TouchableOpacity accessibilityRole="button" onPress={onClose} style={styles.iconButton}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close flight details" onPress={onClose} style={styles.iconButton}>
             <X color={Colors.light.text} size={22} />
           </TouchableOpacity>
         </View>
 
-        <ScrollView contentContainerStyle={styles.modalContent}>
+        <ScrollView ref={scroll} contentContainerStyle={styles.modalContent}>
           {flight && day && (
             <View style={styles.detailSection}>
               <Text style={styles.detailSectionTitle}>Roster Plan</Text>
@@ -873,12 +926,20 @@ function FlightDetailModal({
             </View>
           )}
 
+          {brief && <View style={styles.detailSection} onLayout={(event) => {
+            if (!initialScroll.current) return;
+            initialScroll.current = false;
+            const y = event.nativeEvent.layout.y;
+            requestAnimationFrame(() => scroll.current?.scrollTo({ y, animated: false }));
+          }}><TurnaroundDetails brief={brief} /></View>}
+
           <View style={styles.detailSection}>
             <View style={styles.detailSectionHeader}>
               <Text style={styles.detailSectionTitle}>Operations</Text>
               {canLoadOperations && flight?.flight_leg_id && (
                 <TouchableOpacity
                   accessibilityRole="button"
+                  accessibilityLabel="Refresh flight operations"
                   disabled={operationState?.loading}
                   onPress={onRefresh}
                   style={styles.refreshButton}
@@ -908,11 +969,11 @@ function FlightDetailModal({
                   label="Source"
                   value={labelForOperationsStatus(operations, annotation)}
                 />
-                {operations.walking_start.time && (
+                {!brief && operations.walking_start.time && (
                   <DetailRow
                     icon={MapPin}
-                    label="Start walking"
-                    value={`${formatRosterTime(operations.walking_start.time)} (${operations.walking_start.buffer_minutes} min buffer)`}
+                    label={flight?.dep_airport === "AMS" ? "Leave Crew Centre" : "Start walking"}
+                    value={`${operations.walking_start.at ? timingLabel(operations.walking_start.at) : formatRosterTime(operations.walking_start.time)} (${operations.walking_start.buffer_minutes} min buffer)`}
                   />
                 )}
                 {annotation?.latest_departure || annotation?.scheduled_departure ? (
@@ -938,7 +999,7 @@ function FlightDetailModal({
                   />
                 ) : null}
                 {annotation?.parking_position ? (
-                  <DetailRow icon={ParkingCircle} label="Stand" value={annotation.parking_position} />
+                  <TransportRow annotation={annotation} />
                 ) : operations.eligibility === "eligible" ? (
                   <DetailRow icon={ParkingCircle} label="Stand" value="Stand unknown" muted />
                 ) : null}
@@ -949,8 +1010,9 @@ function FlightDetailModal({
                     value={[annotation?.aircraft_registration, annotation?.aircraft_type].filter(Boolean).join(" ")}
                   />
                 ) : null}
-                {annotation?.ctot && <DetailRow icon={Zap} label="CTOT" value={formatOpsTime(annotation.ctot)} />}
+                {annotation?.tobt && <DetailRow icon={Zap} label="TOBT" value={formatOpsTime(annotation.tobt)} />}
                 {annotation?.tsat && <DetailRow icon={Zap} label="TSAT" value={formatOpsTime(annotation.tsat)} />}
+                {annotation?.ctot && <DetailRow icon={Zap} label="CTOT" value={formatOpsTime(annotation.ctot)} />}
                 {typeof annotation?.departure_delay_minutes === "number" && (
                   <DetailRow
                     icon={Clock}
@@ -1069,8 +1131,11 @@ function CachedAnnotationRows({ annotation }: { annotation: OperationAnnotation 
         />
       ) : null}
       {annotation.parking_position && (
-        <DetailRow icon={ParkingCircle} label="Stand" value={annotation.parking_position} />
+        <TransportRow annotation={annotation} />
       )}
+      {annotation.tobt && <DetailRow icon={Zap} label="TOBT" value={formatOpsTime(annotation.tobt)} />}
+      {annotation.tsat && <DetailRow icon={Zap} label="TSAT" value={formatOpsTime(annotation.tsat)} />}
+      {annotation.ctot && <DetailRow icon={Zap} label="CTOT" value={formatOpsTime(annotation.ctot)} />}
       {annotation.aircraft_registration || annotation.aircraft_type ? (
         <DetailRow
           icon={Plane}
@@ -1087,6 +1152,24 @@ function CachedAnnotationRows({ annotation }: { annotation: OperationAnnotation 
       )}
     </>
   );
+}
+
+function TransportRow({ annotation }: { annotation: OperationAnnotation }) {
+  const stand = annotation.parking_position;
+  if (!stand) return null;
+  const mode = annotation.crew_transport;
+  return <DetailRow icon={ParkingCircle} label={mode ? "Crew transport" : "Stand"}
+    value={mode === "bus" ? `C02 → stand ${stand}` : mode === "walk" ? `Walk to ${stand}` : stand} />;
+}
+
+function briefFor(day: ScheduleDay, flight: ScheduleFlight, states: Record<number, OperationState>,
+                  snapshots: Record<number, CachedOperationSnapshot>, offline: boolean) {
+  const plan = flight.turnaround;
+  if (!plan) return null;
+  const annotationFor = (id: number) => getOperationAnnotation(
+    offline ? null : states[id]?.data ?? null, snapshots[id] ?? null);
+  return selectBrief(plan, annotationFor(plan.outbound_id), annotationFor(plan.inbound_id),
+    offline || day.coverage === "stale" || day.coverage === "conflict");
 }
 
 function OperationsContext({
@@ -1158,15 +1241,14 @@ const decisionIcon = (choice: StayVsHomeDecision["recommendation"]) => {
 const decisionColor = (choice: StayVsHomeDecision["recommendation"]) =>
   choice === "go_home" ? Colors.light.success : Colors.light.tint;
 
-const findNextOperationalFlight = (days: ScheduleDay[]): FlightSelection | null => {
-  const now = Date.now();
+const findNextOperationalFlight = (days: ScheduleDay[], now: number): FlightSelection | null => {
   const candidates = days
     .flatMap((day) =>
       day.flights.map((flight) => ({
         day,
         flight,
-        departureAt: flight.departure_at_utc
-          ? new Date(flight.departure_at_utc)
+        departureAt: flight.operations_departure_at || flight.departure_at_utc
+          ? new Date((flight.operations_departure_at || flight.departure_at_utc)!)
           : scheduledDepartureAt(day.date, flight.scheduled_departure_time),
       }))
     )
@@ -1207,10 +1289,7 @@ const formatOpsTime = (value: string | null | undefined) => {
   }
   const parsed = new Date(value);
   if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    return timingLabel(value);
   }
   return value;
 };
@@ -1247,12 +1326,17 @@ const labelForOperationsStatus = (
   return operations?.status.replace(/_/g, " ") ?? "Operations";
 };
 
-const flightLegIdsForSchedule = (schedule: NextSevenDaysSchedule): number[] =>
-  schedule.days.flatMap((day) =>
-    day.flights
-      .map((flight) => flight.flight_leg_id)
-      .filter((flightLegId): flightLegId is number => typeof flightLegId === "number")
-  );
+async function scheduleSnapshots(schedule: NextSevenDaysSchedule) {
+  const saved = await loadOperationSnapshots();
+  const matches: Record<number, CachedOperationSnapshot> = {};
+  for (const day of schedule.days) {
+    for (const flight of day.flights) {
+      const id = flight.flight_leg_id;
+      if (id && saved[id] && snapshotMatchesFlight(saved[id], flight, day.date)) matches[id] = saved[id];
+    }
+  }
+  return matches;
+}
 
 const styles = StyleSheet.create({
   container: {

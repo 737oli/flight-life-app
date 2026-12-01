@@ -67,7 +67,7 @@ Missing live fields should stay quiet unless they affect a decision. The detail 
 
 ### Walking Time
 
-Version 1 calculates walking time from scheduled departure time minus a default walking buffer. Start with 40 minutes for AMS. Revised walking time based on delayed aircraft or revised schedule is a later issue.
+For an initial AMS departure, leave the Crew Centre before scheduled departure by the configured buffer (default 50 minutes). At an AMS turnaround, use TOBT when available and scheduled departure otherwise. TSAT alone never changes the leave time. Home shows an inline turnaround reference; the flight sheet shows BMC arrival, usable time, the 30-minute threshold, and the conditional leave deadline/countdown. See [the operations contract](api-contracts.md#ams-departure-and-turnaround).
 
 ### Stay-Vs-Home Decisions
 
@@ -280,7 +280,7 @@ Current test priorities:
 - Month-grid calendar UI.
 - Editable parsed duties.
 - Advanced stay-vs-home scoring.
-- Revised walking time from live delays.
+- Inferring a revised leave time from a delay or TSAT without TOBT.
 - Background refresh.
 - Push notifications.
 - Cloud sync.

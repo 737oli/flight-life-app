@@ -66,6 +66,7 @@ The roster PDF is the source of truth for planned duties, flights, hotels, taxis
 The AF/KLM FlightStatus API is a live enrichment source only. It may add operations data for flights within 90 minutes of the current time:
 
 - CTOT;
+- TOBT, stand-based AMS crew transport, and inbound on-block context for BMC turns;
 - TSAT;
 - parking position;
 - previous flight arrival time;

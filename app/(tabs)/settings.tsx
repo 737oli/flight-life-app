@@ -304,7 +304,7 @@ export default function SettingsScreen() {
 
           <View style={styles.twoColumnFields}>
             <PreferenceNumberInput
-              label="AMS Walk"
+              label="AMS leave buffer"
               onChangeText={(value) => updatePreferenceDraft("ams_walking_buffer_minutes", value)}
               value={preferenceDraft.ams_walking_buffer_minutes}
             />
