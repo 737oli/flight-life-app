@@ -1,6 +1,6 @@
 # Current Status: Flight Life App
 
-Last updated: 2026-05-31
+Last updated: 2026-12-01
 
 ## Current State
 
@@ -12,7 +12,7 @@ The app has a working private single-user baseline:
 
 ## Active Milestone
 
-No active implementation milestone is selected after completing the Decisions full roster horizon follow-up.
+The Flight desk roster comparison and shared-source switch are implemented behind backend configuration. The Pi remains in local PDF mode by default. Validate the preview against a current and revised publication on the iPhone before enabling shared mode.
 
 Most recent completed local issues:
 
@@ -24,7 +24,7 @@ Most recent completed local issues:
 
 ## Manual Validation Still Open
 
-- `023` Tailscale Raspberry Pi smoke test remains a real-device/manual validation item.
+- `023` Tailscale Raspberry Pi smoke test remains a real-device/manual validation item. The shared roster rollout adds a Flight desk preview, refresh, and comparison with Flightbook to that device acceptance.
 - Live AF/KLM, TomTom, and OpenAI behavior still requires local credentials and operational-window/manual checks.
 
 ## Local Development Ports
@@ -59,4 +59,4 @@ npm run typecheck
 
 1. Run issue `023` when the Raspberry Pi and iPhone/Tailscale setup is available.
 2. Re-test roster import from Settings with the next real roster PDF and confirm the source-PDF delete/local-data reset flows on the target device.
-3. Choose the next product milestone or add new ready issues before continuing implementation work.
+3. Complete the [Flight desk rollout](docs/product/raspberry-pi-deployment.md#switch-to-the-flight-desk-roster) after comparing a current and revised publication.

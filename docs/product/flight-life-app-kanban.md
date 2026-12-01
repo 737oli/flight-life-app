@@ -27,7 +27,7 @@ Codex should implement only one issue at a time unless explicitly told otherwise
 
 ## Current Milestone
 
-No active implementation milestone is selected.
+The Flight desk source switch is implemented. The read-only preview and iPhone cutover are pending private validation. See [the rollout steps](raspberry-pi-deployment.md#switch-to-the-flight-desk-roster).
 
 The most recent Decisions full roster horizon follow-up is complete. Its historical detail lives in [Milestones History](milestones-history.md).
 

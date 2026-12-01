@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import Colors from "@/constants/Colors";
 import * as DocumentPicker from "expo-document-picker";
 import { router } from "expo-router";
@@ -21,6 +21,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -37,6 +38,7 @@ import {
   BackendHealthStatus,
   deleteRosterImportSourcePdf,
   fetchRosterImportHistory,
+  fetchNextSevenDaysSchedule,
   fetchSystemReadiness,
   RosterImportResponse,
   RosterImportHistoryItem,
@@ -47,6 +49,9 @@ import {
   getConfiguredBackendBaseUrl,
   importRosterPdf,
   normalizeBackendBaseUrl,
+  previewSharedRoster,
+  RosterSource,
+  SharedRosterPreview,
   saveBackendBaseUrl,
   SystemReadinessResponse,
   updatePreferences,
@@ -62,6 +67,8 @@ import {
   buildSystemReadinessModel,
   ProviderReadinessModel,
 } from "@/services/readinessPresentation";
+import { rosterSourceNotice } from "@/services/rosterPresentation";
+import { refreshRoster, useRosterSyncStatus } from "@/services/sharedRosterSync";
 import { clearScheduleCache } from "@/services/scheduleCache";
 
 type StatusDetails = {
@@ -112,6 +119,13 @@ export default function SettingsScreen() {
   const [apiUrl, setApiUrl] = useState(getBackendBaseUrl());
   const [status, setStatus] = useState<BackendHealthStatus>("idle");
   const [healthResult, setHealthResult] = useState<BackendHealthResult | null>(null);
+  const [rosterSource, setRosterSource] = useState<RosterSource>();
+  const [preview, setPreview] = useState<SharedRosterPreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const rosterSync = useRosterSyncStatus(apiUrl);
+  const sharedMode = rosterSource?.mode === "shared";
+  const focused = useIsFocused();
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<RosterImportResponse | null>(null);
   const [importError, setImportError] = useState<BackendApiError | null>(null);
@@ -220,6 +234,28 @@ export default function SettingsScreen() {
     }, [apiUrl, loadImportHistoryForUrl, loadSystemReadinessForUrl])
   );
 
+  useEffect(() => {
+    let active = true;
+    if (focused && normalizeBackendBaseUrl(apiUrl)) {
+      void fetchNextSevenDaysSchedule({ baseUrl: apiUrl })
+        .then((response) => { if (active) setRosterSource(response.roster_source); })
+        .catch(() => undefined);
+    }
+    return () => { active = false; };
+  }, [apiUrl, focused, rosterSync.revision]);
+
+  const loadRosterPreview = async () => {
+    setPreviewLoading(true);
+    setPreviewError(null);
+    try {
+      setPreview(await previewSharedRoster(apiUrl));
+    } catch (error) {
+      setPreviewError(error instanceof Error ? error.message : "Roster preview unavailable.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
   const checkedAtText = useMemo(() => {
     if (!healthResult?.checkedAt) {
       return null;
@@ -260,6 +296,9 @@ export default function SettingsScreen() {
   }, [apiUrl, loadImportHistoryForUrl, loadPreferencesForUrl, loadSystemReadinessForUrl]);
 
   const handleApiUrlChange = (value: string) => {
+    setRosterSource(undefined);
+    setPreview(null);
+    setPreviewError(null);
     setApiUrl(value);
     if (status !== "checking") {
       setStatus("idle");
@@ -583,7 +622,7 @@ export default function SettingsScreen() {
           <View style={styles.panelHeader}>
             <View style={styles.panelTitleGroup}>
               <FileUp color={Colors.light.tint} size={22} />
-              <Text style={styles.panelTitle}>Roster Import</Text>
+              <Text style={styles.panelTitle}>Roster</Text>
             </View>
             <TouchableOpacity
               accessibilityRole="button"
@@ -594,6 +633,69 @@ export default function SettingsScreen() {
               <RefreshCw color={Colors.light.tint} size={18} />
             </TouchableOpacity>
           </View>
+
+          {rosterSource && (sharedMode || rosterSource.preview_available) && (
+            <View style={styles.importSummary}>
+              <Text style={styles.resultMessage}>
+                {sharedMode ? "Flight desk roster" : "Flight desk comparison"}
+              </Text>
+              {sharedMode && (
+                <>
+                  <Text style={styles.resultMeta}>
+                    {rosterSource.last_successful_refresh
+                      ? `Last refreshed ${formatImportTimestamp(rosterSource.last_successful_refresh, timestampMode)}`
+                      : "No successful refresh yet"}
+                  </Text>
+                  {rosterSource.covered_period && (
+                    <Text style={styles.resultMeta}>
+                      {rosterSource.covered_period.start} to {rosterSource.covered_period.end} · UTC
+                    </Text>
+                  )}
+                  {rosterSourceNotice(rosterSource) && (
+                    <Text style={styles.warningText}>{rosterSourceNotice(rosterSource)}</Text>
+                  )}
+                  {rosterSource.conflicts.length > 0 && (
+                    <Text style={styles.warningText}>Conflicts on {rosterSource.conflicts.join(", ")}</Text>
+                  )}
+                  {rosterSync.error && <Text style={styles.warningText}>{rosterSync.error}</Text>}
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    disabled={rosterSync.pending}
+                    onPress={() => void refreshRoster({ baseUrl: apiUrl, manual: true })}
+                    style={[styles.importButton, rosterSync.pending && styles.buttonDisabled]}
+                  >
+                    <RefreshCw color="#fff" size={18} />
+                    <Text style={styles.primaryButtonText}>
+                      {rosterSync.pending ? "Refreshing roster" : "Refresh roster"}
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              )}
+              <TouchableOpacity
+                accessibilityRole="link"
+                onPress={() => void Linking.openURL(rosterSource.flight_desk_url).catch(() => {
+                  setPreviewError("Could not open Flight desk.");
+                })}
+                style={styles.secondaryButton}
+              >
+                <FileUp color={Colors.light.tint} size={18} />
+                <Text style={styles.secondaryButtonText}>Open Flight desk</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                disabled={previewLoading}
+                onPress={loadRosterPreview}
+                style={styles.secondaryButton}
+              >
+                <CalendarDays color={Colors.light.tint} size={18} />
+                <Text style={styles.secondaryButtonText}>
+                  {previewLoading ? "Comparing rosters" : "Compare with saved roster"}
+                </Text>
+              </TouchableOpacity>
+              {previewError && <Text style={styles.warningText}>{previewError}</Text>}
+              {preview && <RosterComparison preview={preview} />}
+            </View>
+          )}
 
           <TimestampModeControl mode={timestampMode} onChange={updateTimestampMode} />
 
@@ -632,6 +734,7 @@ export default function SettingsScreen() {
           ) : (
             <CurrentRosterCard
               currentImport={importHistory?.current_import ?? null}
+              historical={sharedMode}
               deletingImportId={deletingImportId}
               hasPreservedDaysOutsidePeriod={Boolean(importHistory?.has_preserved_days_outside_current_period)}
               onDeleteSourcePdf={confirmDeleteSourcePdf}
@@ -639,19 +742,21 @@ export default function SettingsScreen() {
             />
           )}
 
-          <TouchableOpacity
-            accessibilityRole="button"
-            disabled={importing}
-            onPress={chooseAndImportRoster}
-            style={[styles.importButton, importing && styles.buttonDisabled]}
-          >
-            <FileUp color="#fff" size={18} />
-            <Text style={styles.primaryButtonText}>
-              {importing ? "Importing" : "Import PDF"}
-            </Text>
-          </TouchableOpacity>
+          {!sharedMode && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              disabled={importing}
+              onPress={chooseAndImportRoster}
+              style={[styles.importButton, importing && styles.buttonDisabled]}
+            >
+              <FileUp color="#fff" size={18} />
+              <Text style={styles.primaryButtonText}>
+                {importing ? "Importing" : "Import PDF"}
+              </Text>
+            </TouchableOpacity>
+          )}
 
-          {importError && (
+          {!sharedMode && importError && (
             <View style={[styles.notice, styles.errorNotice]}>
               <AlertCircle color={Colors.light.danger} size={18} />
               <View style={styles.resultTextGroup}>
@@ -670,7 +775,7 @@ export default function SettingsScreen() {
             </View>
           )}
 
-          {importResult && (
+          {!sharedMode && importResult && (
             <View style={styles.importSummary}>
               <View style={styles.summaryHeader}>
                 <CheckCircle2 color={Colors.light.success} size={18} />
@@ -734,7 +839,7 @@ export default function SettingsScreen() {
 
           {importHistory && importHistory.imports.length > 0 && (
             <View style={styles.importHistorySection}>
-              <Text style={styles.sectionTitle}>Recent Imports</Text>
+              <Text style={styles.sectionTitle}>{sharedMode ? "Local PDF import history" : "Recent Imports"}</Text>
               {importHistory.imports.map((importItem) => (
                 <ImportHistoryCard
                   deletingImportId={deletingImportId}
@@ -1051,14 +1156,70 @@ function DeleteSourcePdfConfirmation({
   );
 }
 
+function RosterComparison({ preview }: { preview: SharedRosterPreview }) {
+  const [showMissing, setShowMissing] = useState(false);
+  const missing = preview.dates.filter((day) => day.change === "missing");
+  const dates = preview.dates.filter((day) =>
+    day.conflict || day.change === "changed" || day.change === "added" ||
+    (day.change === "missing" && (day.had_saved_data || showMissing))
+  );
+
+  return (
+    <View style={styles.resultTextGroup}>
+      <Text style={styles.resultMessage}>{preview.period.start} to {preview.period.end}</Text>
+      <Text style={styles.resultMeta}>
+        {preview.dates.filter((day) => day.change === "added").length} added ·{" "}
+        {preview.dates.filter((day) => day.change === "changed").length} changed ·{" "}
+        {missing.length} missing · {preview.dates.filter((day) => day.conflict).length} conflicts
+      </Text>
+      {missing.some((day) => !day.had_saved_data && !day.conflict) && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          onPress={() => setShowMissing(!showMissing)}
+          style={styles.inlineRetryButton}
+        >
+          <Text style={styles.inlineRetryText}>
+            {showMissing ? "Hide uncovered dates" : "Show all uncovered dates"}
+          </Text>
+        </TouchableOpacity>
+      )}
+      {dates.map((day) => (
+        <View key={day.date}>
+          <Text style={styles.resultMeta}>
+            {day.date} · {day.change}{day.conflict ? " · publication conflict" : ""}
+          </Text>
+          {day.fields.map((field) => {
+            const values = day.differences?.[field];
+            const describe = (value: NonNullable<typeof values>["saved"]) =>
+              Array.isArray(value) ? value.filter(Boolean).join(" · ") || "—" : value ?? "—";
+            return (
+              <View key={field}>
+                <Text style={styles.quietNote}>{formatWarning(field)}</Text>
+                {values?.saved !== undefined && (
+                  <Text style={styles.resultMeta}>Saved: {describe(values.saved)}</Text>
+                )}
+                {values?.published !== undefined && (
+                  <Text style={styles.resultMeta}>Flight desk: {describe(values.published)}</Text>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function CurrentRosterCard({
   currentImport,
+  historical,
   deletingImportId,
   hasPreservedDaysOutsidePeriod,
   onDeleteSourcePdf,
   timestampMode,
 }: {
   currentImport: RosterImportHistoryItem | null;
+  historical: boolean;
   deletingImportId: number | null;
   hasPreservedDaysOutsidePeriod: boolean;
   onDeleteSourcePdf: (importItem: RosterImportHistoryItem) => void;
@@ -1072,7 +1233,9 @@ function CurrentRosterCard({
     <View style={styles.currentRosterCard}>
       <View style={styles.currentRosterHeader}>
         <View style={styles.resultTextGroup}>
-          <Text style={styles.currentRosterEyebrow}>Current roster</Text>
+          <Text style={styles.currentRosterEyebrow}>
+            {historical ? "Last local PDF import · historical" : "Current roster"}
+          </Text>
           <Text style={styles.currentRosterTitle}>{currentImport.source_filename}</Text>
           <Text style={styles.resultMeta}>{formatImportTimestamp(currentImport.created_at, timestampMode)}</Text>
         </View>
@@ -1083,7 +1246,7 @@ function CurrentRosterCard({
       <ImportMetricGrid importItem={currentImport} />
       <ImportChangeRow importItem={currentImport} />
 
-      {hasPreservedDaysOutsidePeriod && (
+      {!historical && hasPreservedDaysOutsidePeriod && (
         <Text style={styles.quietNote}>Schedule may include preserved days outside this roster period.</Text>
       )}
 

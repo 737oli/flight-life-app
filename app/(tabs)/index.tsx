@@ -30,8 +30,11 @@ import {
   OperationAnnotation,
   saveOperationSnapshot,
 } from "@/services/operationsSnapshotCache";
+import { flightMovementLabel, formatRosterInstant, rosterCoverageLabel, rosterSourceNotice } from "@/services/rosterPresentation";
+import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
+import { amsterdamIsoDate } from "@/services/decisionSchedule";
 import { loadScheduleCache, saveScheduleCache } from "@/services/scheduleCache";
-import { useFocusEffect } from "@react-navigation/native";
+import { useIsFocused } from "@react-navigation/native";
 import { router } from "expo-router";
 import {
   Activity,
@@ -51,7 +54,7 @@ import {
   X,
   Zap,
 } from "lucide-react-native";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -93,6 +96,9 @@ type DecisionSelection = {
 };
 
 export default function TodayScreen() {
+  const rosterRevision = useRosterRefreshRevision();
+  const focused = useIsFocused();
+  const [today, setToday] = useState<string | null>(null);
   const [schedule, setSchedule] = useState<NextSevenDaysSchedule | null>(null);
   const [cachedSchedule, setCachedSchedule] = useState<CachedSchedule | null>(null);
   const [source, setSource] = useState<ScheduleSource>("empty");
@@ -109,7 +115,9 @@ export default function TodayScreen() {
     setDecisionSummaries({});
   }, []);
 
-  const loadDecisionSummaries = useCallback(async (nextSchedule: NextSevenDaysSchedule) => {
+  const loadDecisionSummaries = useCallback(async (
+    nextSchedule: NextSevenDaysSchedule, isCurrent: () => boolean
+  ) => {
     const decisionDays = homeBaseDecisionCandidateDays(nextSchedule.days);
     if (decisionDays.length === 0) {
       clearDecisionSummaries();
@@ -144,36 +152,58 @@ export default function TodayScreen() {
       })
     );
 
-    setDecisionSummaries(Object.fromEntries(entries));
+    if (isCurrent()) setDecisionSummaries(Object.fromEntries(entries));
   }, [clearDecisionSummaries]);
 
+  const latestLoad = useRef(0);
   const loadSchedule = useCallback(async (asRefresh = false) => {
+    const requestId = ++latestLoad.current;
+    setToday(amsterdamIsoDate());
     if (asRefresh) {
       setRefreshing(true);
-    } else {
-      setLoading(true);
+    }
+
+    try {
+      const cache = await loadScheduleCache();
+      if (requestId !== latestLoad.current) return;
+      if (cache && requestId === 1) {
+        setSchedule(cache.schedule);
+        setSource("cache");
+        setCachedSchedule(cache);
+        setLoading(false);
+      }
+    } catch {
+      // The schedule can still be fetched when local storage is unavailable.
     }
 
     try {
       const response = await fetchNextSevenDaysSchedule();
+      if (requestId !== latestLoad.current) return;
       setSchedule(response);
       setSource(response.status === "empty" ? "empty" : "backend");
       setErrorMessage(null);
-      setOperationSnapshots(await loadOperationSnapshots(flightLegIdsForSchedule(response)));
+      const snapshots = await loadOperationSnapshots(flightLegIdsForSchedule(response));
+      if (requestId !== latestLoad.current) return;
+      setOperationSnapshots(snapshots);
       if (response.status !== "empty") {
-        setCachedSchedule(await saveScheduleCache(response));
-        void loadDecisionSummaries(response);
+        const saved = await saveScheduleCache(response);
+        if (requestId !== latestLoad.current) return;
+        setCachedSchedule(saved);
+        void loadDecisionSummaries(response, () => requestId === latestLoad.current);
       } else {
         clearDecisionSummaries();
       }
     } catch (error) {
-      const cache = await loadScheduleCache();
+      const cache = await loadScheduleCache().catch(() => null);
+      if (requestId !== latestLoad.current) return;
       if (cache) {
         setCachedSchedule(cache);
         setSchedule(cache.schedule);
         setSource("cache");
         setErrorMessage("Backend unavailable");
-        setOperationSnapshots(await loadOperationSnapshots(flightLegIdsForSchedule(cache.schedule)));
+        const snapshots = await loadOperationSnapshots(flightLegIdsForSchedule(cache.schedule));
+        if (requestId !== latestLoad.current) return;
+        setOperationSnapshots(snapshots);
         clearDecisionSummaries();
       } else {
         setSchedule(null);
@@ -183,8 +213,10 @@ export default function TodayScreen() {
         clearDecisionSummaries();
       }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (requestId === latestLoad.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [clearDecisionSummaries, loadDecisionSummaries]);
 
@@ -239,11 +271,11 @@ export default function TodayScreen() {
     [operationStates]
   );
 
-  useFocusEffect(
-    useCallback(() => {
-      loadSchedule();
-    }, [loadSchedule])
-  );
+  useEffect(() => {
+    if (focused) {
+      void loadSchedule();
+    }
+  }, [focused, loadSchedule, rosterRevision]);
 
   const nextOperationalFlight = useMemo(
     () => (schedule && source === "backend" ? findNextOperationalFlight(schedule.days) : null),
@@ -291,7 +323,7 @@ export default function TodayScreen() {
       >
         <View style={styles.header}>
           <Text style={styles.title}>Today</Text>
-          <Text style={styles.date}>{formatLongDate(new Date())}</Text>
+          {today && <Text style={styles.date}>{formatLongDate(new Date(`${today}T12:00:00`))}</Text>}
         </View>
 
         {source === "cache" && (
@@ -310,12 +342,19 @@ export default function TodayScreen() {
           </View>
         )}
 
+        {rosterSourceNotice(schedule?.roster_source) && (
+          <View style={styles.banner}>
+            <AlertCircle color={Colors.light.warning} size={18} />
+            <Text style={styles.bannerText}>{rosterSourceNotice(schedule?.roster_source)}</Text>
+          </View>
+        )}
+
         {loading ? (
           <View style={styles.statePanel}>
             <RefreshCw color={Colors.light.tint} size={22} />
             <Text style={styles.stateTitle}>Loading schedule</Text>
           </View>
-        ) : schedule?.status === "empty" || !schedule ? (
+        ) : !schedule || (schedule.status === "empty" && schedule.roster_source?.mode !== "shared") ? (
           <View style={styles.statePanel}>
             <FileUp color={Colors.light.tint} size={24} />
             <Text style={styles.stateTitle}>No roster imported</Text>
@@ -325,7 +364,7 @@ export default function TodayScreen() {
               style={styles.primaryButton}
             >
               <FileUp color="#fff" size={18} />
-              <Text style={styles.primaryButtonText}>Import Roster</Text>
+              <Text style={styles.primaryButtonText}>Roster Settings</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -335,6 +374,7 @@ export default function TodayScreen() {
                 <Text style={styles.sectionTitle}>Next 7 Days</Text>
                 <Text style={styles.sectionMeta}>
                   {schedule.start_date} to {schedule.end_date}
+                  {schedule.roster_source?.mode === "shared" ? " · UTC" : ""}
                 </Text>
               </View>
 
@@ -423,6 +463,10 @@ function ScheduleDayCard({
   onFlightPress: (day: ScheduleDay, flight: ScheduleFlight) => void;
 }) {
   const dayModel = buildScheduleDayCardModel(day);
+  const coverage = rosterCoverageLabel(day);
+  const dutyStarts = day.duties && day.duties.length > 1
+    ? new Map(day.duties.map((duty) => [duty.flight_sequences[0], duty]))
+    : null;
 
   return (
     <View style={[styles.dayCard, dayModel.isCompressedOffDay && styles.offDayCard]}>
@@ -461,16 +505,25 @@ function ScheduleDayCard({
                   annotation !== null ||
                   Boolean(operationState?.loading);
 
+                const duty = dutyStarts?.get(flight.sequence);
+                const movement = flightMovementLabel(flight);
                 return (
+                <React.Fragment key={`${day.date}-${flight.sequence}-${flight.flight_number}`}>
+                {duty && (
+                  <Text style={styles.mutedText}>
+                    Duty {duty.sequence} · {formatRosterInstant(duty.start_at_utc, day.date)}
+                  </Text>
+                )}
                 <TouchableOpacity
                   accessibilityRole="button"
-                  key={`${day.date}-${flight.sequence}-${flight.flight_number}`}
                   onPress={() => onFlightPress(day, flight)}
                   style={styles.flightRow}
                 >
                   <Plane color={Colors.light.tint} size={16} />
                   <View style={styles.flightMain}>
-                    <Text style={styles.flightTitle}>{flight.flight_number}</Text>
+                    <Text style={styles.flightTitle}>
+                      {flight.flight_number}{movement ? ` · ${movement}` : ""}
+                    </Text>
                     <Text style={styles.flightRoute}>
                       {flight.dep_airport} {formatRosterTime(flight.scheduled_departure_time)} →{" "}
                       {flight.arr_airport} {formatRosterTime(flight.scheduled_arrival_time)}
@@ -486,6 +539,7 @@ function ScheduleDayCard({
                     <Text style={styles.aircraftCode}>{flight.aircraft_code}</Text>
                   )}
                 </TouchableOpacity>
+                </React.Fragment>
               );
               })}
             </View>
@@ -507,7 +561,7 @@ function ScheduleDayCard({
         <View style={styles.warningRow}>
           <AlertCircle color={Colors.light.warning} size={15} />
           <Text style={styles.warningText}>
-            {day.warnings.length} warning{day.warnings.length === 1 ? "" : "s"}
+            {coverage || `${day.warnings.length} warning${day.warnings.length === 1 ? "" : "s"}`}
           </Text>
         </View>
       )}
@@ -809,7 +863,9 @@ function FlightDetailModal({
               <DetailRow
                 icon={Clock}
                 label="Scheduled"
-                value={`${formatShortDate(day.date)} ${formatRosterTime(flight.scheduled_departure_time)}-${formatRosterTime(flight.scheduled_arrival_time)}`}
+                value={flight.departure_at_utc && flight.arrival_at_utc
+                  ? `${formatRosterInstant(flight.departure_at_utc, day.date)} → ${formatRosterInstant(flight.arrival_at_utc, day.date)}`
+                  : `${formatShortDate(day.date)} ${formatRosterTime(flight.scheduled_departure_time)}-${formatRosterTime(flight.scheduled_arrival_time)}`}
               />
               {flight.aircraft_code && (
                 <DetailRow icon={Activity} label="Planned aircraft" value={flight.aircraft_code} />
@@ -1109,7 +1165,9 @@ const findNextOperationalFlight = (days: ScheduleDay[]): FlightSelection | null 
       day.flights.map((flight) => ({
         day,
         flight,
-        departureAt: scheduledDepartureAt(day.date, flight.scheduled_departure_time),
+        departureAt: flight.departure_at_utc
+          ? new Date(flight.departure_at_utc)
+          : scheduledDepartureAt(day.date, flight.scheduled_departure_time),
       }))
     )
     .filter((candidate) => {

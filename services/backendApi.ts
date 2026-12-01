@@ -139,6 +139,9 @@ export type ScheduleFlight = {
   scheduled_departure_time: string | null;
   scheduled_arrival_time: string | null;
   aircraft_code: string | null;
+  departure_at_utc?: string | null;
+  arrival_at_utc?: string | null;
+  movement_kind?: "operating" | "deadhead" | "unknown" | null;
 };
 
 export type ScheduleDuty = {
@@ -147,6 +150,8 @@ export type ScheduleDuty = {
   end: string | null;
   end_next_day: boolean;
   overnight_station: string | null;
+  start_at_utc?: string | null;
+  end_at_utc?: string | null;
 };
 
 export type ScheduleDay = {
@@ -157,6 +162,26 @@ export type ScheduleDay = {
   flights: ScheduleFlight[];
   hotel: Record<string, unknown> | null;
   taxis: Record<string, unknown>[];
+  coverage?: "local" | "published" | "missing" | "stale" | "conflict";
+  publication?: { document_id: string; parse_id: string; issued_at_utc: string } | null;
+  duties?: {
+    sequence: number;
+    start_at_utc: string;
+    end_at_utc: string | null;
+    check_in_airport: string;
+    check_out_airport: string | null;
+    flight_sequences: number[];
+    reported_fdp_minutes: number | null;
+  }[];
+  activities?: {
+    code: string;
+    station: string | null;
+    description: string | null;
+    start_utc: string | null;
+    end_utc: string | null;
+  }[];
+  pickups?: { at_utc: string }[];
+  hotel_stays?: { hotel_ref: string; station: string }[];
   warnings: string[];
 };
 
@@ -169,12 +194,45 @@ export type LastImportMetadata = {
   summary: RosterImportSummary;
 };
 
+export type RosterSource = {
+  mode: "local_pdf" | "shared";
+  status: "preview" | "ready" | "awaiting_refresh" | "coverage_unavailable";
+  preview_available: boolean;
+  flight_desk_url: string;
+  covered_period: RosterPeriod | null;
+  last_successful_refresh: string | null;
+  gaps: string[];
+  conflicts: string[];
+  stale_dates: string[];
+};
+
+export type SharedRosterPreview = {
+  period: RosterPeriod;
+  dates: {
+    date: string;
+    change: "added" | "changed" | "unchanged" | "missing";
+    conflict: boolean;
+    had_saved_data?: boolean;
+    fields: string[];
+    differences?: Record<string, { saved?: RosterComparisonValue; published?: RosterComparisonValue }>;
+  }[];
+};
+
+type RosterComparisonValue = string | number | (string | null)[];
+
+export type SharedRosterRefresh = {
+  status: "ok" | "coverage_unavailable";
+  changed_dates: number;
+  last_successful_refresh: string | null;
+};
+
 export type ScheduleResponse = {
   status: "ok" | "empty" | string;
   generated_at: string;
   start_date: string;
   end_date: string;
   last_import: LastImportMetadata | null;
+  roster_source?: RosterSource;
   days: ScheduleDay[];
 };
 
@@ -397,6 +455,52 @@ export const fetchSystemReadiness = async (baseUrl?: string): Promise<SystemRead
 
   return (await response.json()) as SystemReadinessResponse;
 };
+
+const requestSharedRoster = async <Result>(
+  action: "preview" | "refresh",
+  baseUrl?: string
+): Promise<Result> => {
+  const url = normalizeBackendBaseUrl(baseUrl || await getConfiguredBackendBaseUrl());
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 65_000);
+  try {
+    const response = await fetch(`${url}/rosters/shared/${action}`, {
+      method: "POST",
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+      const code = typeof payload?.detail === "string" ? payload.detail : "";
+      const messages: Record<string, string> = {
+        shared_roster_not_configured: "The backend needs a Flight desk credential.",
+        shared_roster_invalid_url: "The backend has an invalid Flight desk URL.",
+        shared_roster_upstream_rejected: "Flight desk rejected the roster request.",
+        shared_roster_upstream_unavailable: "Flight desk is unavailable.",
+        shared_roster_invalid_response: "Flight desk returned an invalid roster.",
+        shared_roster_timeout: "Flight desk took too long to respond.",
+        shared_roster_preview_only: "The backend is in preview mode.",
+      };
+      throw new BackendApiError(messages[code] ?? `Roster ${action} failed (HTTP ${response.status}).`, {
+        status: response.status,
+        errors: code ? [code] : [],
+      });
+    }
+    return (await response.json()) as Result;
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new BackendApiError("The roster request timed out.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
+export const previewSharedRoster = (baseUrl?: string) =>
+  requestSharedRoster<SharedRosterPreview>("preview", baseUrl);
+
+export const refreshSharedRoster = (baseUrl?: string) =>
+  requestSharedRoster<SharedRosterRefresh>("refresh", baseUrl);
 
 export const importRosterPdf = async (
   uploadFile: RosterUploadFile,

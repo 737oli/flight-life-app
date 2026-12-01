@@ -1,9 +1,21 @@
 import Colors from '@/constants/Colors';
 import { Tabs } from 'expo-router';
 import { CalendarDays, CheckSquare, Home, Settings } from "lucide-react-native";
-import React from 'react';
+import React, { useEffect } from 'react';
+import { AppState } from 'react-native';
+import { refreshRoster } from '@/services/sharedRosterSync';
 
 export default function TabLayout() {
+  useEffect(() => {
+    const checkRoster = () => { void refreshRoster().catch(() => undefined); };
+    checkRoster();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        checkRoster();
+      }
+    });
+    return () => subscription.remove();
+  }, []);
 
   return (
     <Tabs

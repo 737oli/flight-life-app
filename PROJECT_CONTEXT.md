@@ -4,6 +4,8 @@
 
 Flight Life App is a private, personal flight-duty companion for turning roster PDFs into a trustworthy operational dashboard. The implemented baseline uploads a roster PDF from the mobile app, parses it on the backend, persists the parsed schedule, and shows the next 7 days in the iPhone app.
 
+Flight Life can also read the published KLMDocumentParser roster. Once shared mode is enabled, new PDFs are uploaded in Flight desk and the Flight Life backend refreshes its saved schedule from that publication. Settings still manages the historical local PDF imports and their source-file retention.
+
 The app is for one pilot/crew member first. It should be clean enough to evolve for another crew member later, but version 1 does not include accounts, multi-user support, public sharing, or a generic crew-market product.
 
 ## Current Workspace

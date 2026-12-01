@@ -121,6 +121,9 @@ export const formatIsoTime = (isoDateTime: string) => {
   if (Number.isNaN(parsed.getTime())) {
     return isoDateTime;
   }
+  if (isoDateTime.endsWith("Z")) {
+    return `${isoDateTime.slice(11, 16)} UTC`;
+  }
   return parsed.toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",

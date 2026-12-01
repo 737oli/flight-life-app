@@ -1,3 +1,4 @@
+import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
 import Colors from "@/constants/Colors";
 import { AiAdvisorPanel } from "@/components/AiAdvisorPanel";
 import {
@@ -19,7 +20,8 @@ import {
   currentRosterDecisionRange,
   upcomingHomeBaseDecisionCandidateDays,
 } from "@/services/decisionSchedule";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
+import { useIsFocused } from "@react-navigation/native";
 import {
   AlertCircle,
   Building,
@@ -28,7 +30,7 @@ import {
   FileUp,
   Home,
 } from "lucide-react-native";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -48,6 +50,8 @@ type DecisionCardModel = {
 };
 
 export default function DecisionsScreen() {
+  const rosterRevision = useRosterRefreshRevision();
+  const focused = useIsFocused();
   const [cards, setCards] = useState<DecisionCardModel[]>([]);
   const [loadState, setLoadState] = useState<DecisionLoadState>("loading");
   const [refreshing, setRefreshing] = useState(false);
@@ -59,15 +63,15 @@ export default function DecisionsScreen() {
   } | null>(null);
   const [overrideErrors, setOverrideErrors] = useState<Record<string, string>>({});
 
+  const latestLoad = useRef(0);
   const loadDecisions = useCallback(async (asRefresh = false) => {
+    const requestId = ++latestLoad.current;
     if (asRefresh) {
       setRefreshing(true);
-    } else {
-      setLoadState("loading");
     }
-
     try {
       const seedSchedule = await fetchNextSevenDaysSchedule();
+      if (requestId !== latestLoad.current) return;
       const rosterRange = currentRosterDecisionRange(seedSchedule);
 
       if (!rosterRange) {
@@ -78,7 +82,10 @@ export default function DecisionsScreen() {
       }
 
       const schedule = await fetchScheduleRange(rosterRange);
-      const decisionDays = upcomingHomeBaseDecisionCandidateDays(schedule.days);
+      if (requestId !== latestLoad.current) return;
+      const decisionDays = upcomingHomeBaseDecisionCandidateDays(
+        schedule.days, { todayIso: rosterRange.startDate }
+      );
       const decisions = await Promise.all(
         decisionDays.map(async (day) => ({
           day,
@@ -86,23 +93,25 @@ export default function DecisionsScreen() {
         }))
       );
 
+      if (requestId !== latestLoad.current) return;
       setCards(decisions);
       setLoadState(decisions.length > 0 ? "ready" : "empty");
       setErrorMessage(null);
     } catch (error) {
+      if (requestId !== latestLoad.current) return;
       setCards([]);
       setLoadState("error");
       setErrorMessage(error instanceof Error ? error.message : "Decisions unavailable");
     } finally {
-      setRefreshing(false);
+      if (requestId === latestLoad.current) setRefreshing(false);
     }
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadDecisions();
-    }, [loadDecisions])
-  );
+  useEffect(() => {
+    if (focused) {
+      void loadDecisions();
+    }
+  }, [focused, loadDecisions, rosterRevision]);
 
   const requestOverride = useCallback((decision: StayVsHomeDecision, choice: StayVsHomeChoice) => {
     setPendingOverride({ choice, decisionKey: decision.decision_key });
@@ -188,7 +197,7 @@ export default function DecisionsScreen() {
               style={styles.primaryButton}
             >
               <FileUp color="#fff" size={18} />
-              <Text style={styles.primaryButtonText}>Import Roster</Text>
+              <Text style={styles.primaryButtonText}>Roster Settings</Text>
             </TouchableOpacity>
           </View>
         ) : (

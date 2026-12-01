@@ -1,3 +1,6 @@
+import { currentRosterRange } from "@/services/decisionSchedule";
+import { flightMovementLabel, formatRosterInstant, rosterCoverageLabel, rosterSourceNotice } from "@/services/rosterPresentation";
+import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
 import Colors from "@/constants/Colors";
 import {
   fetchNextSevenDaysSchedule,
@@ -17,7 +20,7 @@ import {
   homeBaseDecisionCandidateDays,
   recommendationLabel,
 } from "@/services/decisionPresentation";
-import { useFocusEffect } from "@react-navigation/native";
+import { useIsFocused } from "@react-navigation/native";
 import { router } from "expo-router";
 import {
   AlertCircle,
@@ -32,7 +35,7 @@ import {
   Plane,
   X,
 } from "lucide-react-native";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -66,6 +69,8 @@ type WeekGroup = {
 };
 
 export default function CalendarScreen() {
+  const rosterRevision = useRosterRefreshRevision();
+  const focused = useIsFocused();
   const [schedule, setSchedule] = useState<ScheduleResponse | null>(null);
   const [decisionSummaries, setDecisionSummaries] = useState<Record<string, DecisionSummary>>({});
   const [loadState, setLoadState] = useState<AgendaLoadState>("loading");
@@ -74,7 +79,7 @@ export default function CalendarScreen() {
   const [selectedDay, setSelectedDay] = useState<ScheduleDay | null>(null);
   const [selectedDecision, setSelectedDecision] = useState<DecisionSelection | null>(null);
 
-  const loadDecisionSummaries = useCallback(async (days: ScheduleDay[]) => {
+  const loadDecisionSummaries = useCallback(async (days: ScheduleDay[], isCurrent: () => boolean) => {
     const decisionDays = homeBaseDecisionCandidateDays(days);
     if (decisionDays.length === 0) {
       setDecisionSummaries({});
@@ -109,56 +114,54 @@ export default function CalendarScreen() {
       })
     );
 
-    setDecisionSummaries(Object.fromEntries(entries));
+    if (isCurrent()) setDecisionSummaries(Object.fromEntries(entries));
   }, []);
 
+  const latestLoad = useRef(0);
   const loadAgenda = useCallback(async (asRefresh = false) => {
+    const requestId = ++latestLoad.current;
     if (asRefresh) {
       setRefreshing(true);
-    } else {
-      setLoadState("loading");
     }
-
     try {
       const seedSchedule = await fetchNextSevenDaysSchedule();
-      const periodStart = seedSchedule.last_import?.period_start;
-      const periodEnd = seedSchedule.last_import?.period_end;
+      if (requestId !== latestLoad.current) return;
+      const range = currentRosterRange(seedSchedule);
 
-      if (seedSchedule.status === "empty" || !periodStart || !periodEnd) {
-        setSchedule(null);
+      if (!range) {
+        setSchedule(seedSchedule);
         setDecisionSummaries({});
         setLoadState("empty");
         setErrorMessage(null);
         return;
       }
 
-      const rangeSchedule = await fetchScheduleRange({
-        startDate: periodStart,
-        endDate: periodEnd,
-      });
+      const rangeSchedule = await fetchScheduleRange(range);
+      if (requestId !== latestLoad.current) return;
       setSchedule(rangeSchedule);
       setLoadState("ready");
       setErrorMessage(null);
-      void loadDecisionSummaries(rangeSchedule.days);
+      void loadDecisionSummaries(rangeSchedule.days, () => requestId === latestLoad.current);
     } catch (error) {
+      if (requestId !== latestLoad.current) return;
       setSchedule(null);
       setDecisionSummaries({});
       setLoadState("error");
       setErrorMessage(error instanceof Error ? error.message : "Calendar unavailable");
     } finally {
-      setRefreshing(false);
+      if (requestId === latestLoad.current) setRefreshing(false);
     }
   }, [loadDecisionSummaries]);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadAgenda();
-    }, [loadAgenda])
-  );
+  useEffect(() => {
+    if (focused) {
+      void loadAgenda();
+    }
+  }, [focused, loadAgenda, rosterRevision]);
 
   const weekGroups = useMemo(() => groupDaysByWeek(schedule?.days ?? []), [schedule]);
-  const subtitle = schedule
-    ? `${formatShortDate(schedule.start_date)} to ${formatShortDate(schedule.end_date)}`
+  const subtitle = schedule && loadState === "ready"
+    ? `${formatShortDate(schedule.start_date)} to ${formatShortDate(schedule.end_date)}${schedule.roster_source?.mode === "shared" ? " · UTC" : ""}`
     : "Full imported roster period";
 
   const handleDecisionPress = useCallback((summary: DecisionSummary) => {
@@ -180,6 +183,10 @@ export default function CalendarScreen() {
           <Text style={styles.subtitle}>{subtitle}</Text>
         </View>
 
+        {rosterSourceNotice(schedule?.roster_source) && (
+          <Text style={styles.warningText}>{rosterSourceNotice(schedule?.roster_source)}</Text>
+        )}
+
         {loadState === "loading" ? (
           <StatePanel icon="loading" title="Loading roster agenda" />
         ) : loadState === "error" ? (
@@ -191,14 +198,16 @@ export default function CalendarScreen() {
         ) : loadState === "empty" ? (
           <View style={styles.statePanel}>
             <FileUp color={Colors.light.tint} size={24} />
-            <Text style={styles.stateTitle}>No roster imported</Text>
+            <Text style={styles.stateTitle}>
+              {schedule?.roster_source?.mode === "shared" ? "No published roster" : "No roster imported"}
+            </Text>
             <TouchableOpacity
               accessibilityRole="button"
               onPress={() => router.navigate("/settings" as never)}
               style={styles.primaryButton}
             >
               <FileUp color="#fff" size={18} />
-              <Text style={styles.primaryButtonText}>Import Roster</Text>
+              <Text style={styles.primaryButtonText}>Roster Settings</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -246,6 +255,7 @@ function AgendaDayCard({
 }) {
   const isOffDay = day.kind === "off_day";
   const isMissing = day.kind === "missing_roster";
+  const coverage = rosterCoverageLabel(day);
 
   return (
     <TouchableOpacity
@@ -301,7 +311,7 @@ function AgendaDayCard({
           <View style={styles.warningRow}>
             <AlertCircle color={Colors.light.warning} size={14} />
             <Text style={styles.warningText}>
-              {day.warnings.length} warning{day.warnings.length === 1 ? "" : "s"}
+              {coverage || `${day.warnings.length} warning${day.warnings.length === 1 ? "" : "s"}`}
             </Text>
           </View>
         )}
@@ -310,16 +320,20 @@ function AgendaDayCard({
   );
 }
 
-function FlightLine({ flight }: { flight: ScheduleFlight }) {
+function FlightLine({ flight, rosterDate }: { flight: ScheduleFlight; rosterDate?: string }) {
+  const movement = flightMovementLabel(flight);
+  const departure = rosterDate && flight.departure_at_utc
+    ? formatRosterInstant(flight.departure_at_utc, rosterDate)
+    : formatRosterTime(flight.scheduled_departure_time);
+  const arrival = rosterDate && flight.arrival_at_utc
+    ? formatRosterInstant(flight.arrival_at_utc, rosterDate)
+    : formatRosterTime(flight.scheduled_arrival_time);
   return (
     <View style={styles.flightRow}>
       <Plane color={Colors.light.tint} size={15} />
       <View style={styles.flightTextGroup}>
-        <Text style={styles.flightTitle}>{flight.flight_number}</Text>
-        <Text style={styles.flightMeta}>
-          {flight.dep_airport} {formatRosterTime(flight.scheduled_departure_time)} → {flight.arr_airport}{" "}
-          {formatRosterTime(flight.scheduled_arrival_time)}
-        </Text>
+        <Text style={styles.flightTitle}>{flight.flight_number}{movement ? ` · ${movement}` : ""}</Text>
+        <Text style={styles.flightMeta}>{flight.dep_airport} {departure} → {flight.arr_airport} {arrival}</Text>
       </View>
       {flight.aircraft_code && <Text style={styles.aircraftCode}>{flight.aircraft_code}</Text>}
     </View>
@@ -400,7 +414,7 @@ function DayDetailModal({
         <View style={styles.modalHeader}>
           <View style={styles.modalTitleGroup}>
             <Text style={styles.modalTitle}>{formatDisplayDate(day.date)}</Text>
-            <Text style={styles.modalSubtitle}>{labelForKind(day.kind)}</Text>
+            <Text style={styles.modalSubtitle}>{labelForKind(day.kind)}{day.publication ? " · UTC" : ""}</Text>
           </View>
           <TouchableOpacity accessibilityRole="button" onPress={onClose} style={styles.iconButton}>
             <X color={Colors.light.text} size={22} />
@@ -418,29 +432,66 @@ function DayDetailModal({
             )}
           </View>
 
-          {day.flights.length > 0 && (
+          {day.duties?.map((duty) => (
+            <View key={duty.sequence} style={styles.detailSection}>
+              <Text style={styles.detailSectionTitle}>Duty {duty.sequence}</Text>
+              <DetailRow icon={Clock} label="Check-in"
+                value={`${duty.check_in_airport} · ${formatRosterInstant(duty.start_at_utc, day.date)}`} />
+              {duty.end_at_utc && (
+                <DetailRow icon={Clock} label="Check-out"
+                  value={[duty.check_out_airport, formatRosterInstant(duty.end_at_utc, day.date)]
+                    .filter(Boolean).join(" · ")} />
+              )}
+              {day.flights.filter((flight) => duty.flight_sequences.includes(flight.sequence))
+                .map((flight) => <FlightLine key={flight.sequence} flight={flight} rosterDate={day.date} />)}
+            </View>
+          ))}
+
+          {!day.duties?.length && day.flights.length > 0 && (
             <View style={styles.detailSection}>
               <Text style={styles.detailSectionTitle}>Flights</Text>
-              {day.flights.map((flight) => (
-                <View key={`${day.date}-detail-${flight.sequence}-${flight.flight_number}`} style={styles.detailFlightRow}>
-                  <Plane color={Colors.light.tint} size={17} />
-                  <View style={styles.detailFlightText}>
-                    <Text style={styles.detailFlightTitle}>{flight.flight_number}</Text>
-                    <Text style={styles.detailMuted}>
-                      {flight.dep_airport} {formatRosterTime(flight.scheduled_departure_time)} →{" "}
-                      {flight.arr_airport} {formatRosterTime(flight.scheduled_arrival_time)}
-                    </Text>
-                  </View>
-                  {flight.aircraft_code && <Text style={styles.aircraftCode}>{flight.aircraft_code}</Text>}
-                </View>
+              {day.flights.map((flight) => <FlightLine key={flight.sequence} flight={flight} />)}
+            </View>
+          )}
+
+          {!!day.activities?.length && (
+            <View style={styles.detailSection}>
+              <Text style={styles.detailSectionTitle}>Activities</Text>
+              {day.activities.map((activity, index) => (
+                <Text key={`${activity.code}-${index}`} style={styles.detailMuted}>
+                  {[activity.code, activity.description, activity.station,
+                    activity.start_utc && formatRosterInstant(activity.start_utc, day.date),
+                    activity.end_utc && formatRosterInstant(activity.end_utc, day.date)]
+                    .filter(Boolean).join(" · ")}
+                </Text>
               ))}
             </View>
           )}
 
-          {day.hotel && (
+          {!!day.hotel_stays?.length && (
+            <View style={styles.detailSection}>
+              <Text style={styles.detailSectionTitle}>Hotels</Text>
+              {day.hotel_stays.map((hotel, index) => (
+                <Text key={`${hotel.hotel_ref}-${index}`} style={styles.detailMuted}>
+                  {hotel.station} · {hotel.hotel_ref}
+                </Text>
+              ))}
+            </View>
+          )}
+          {!day.hotel_stays?.length && day.hotel && (
             <View style={styles.detailSection}>
               <Text style={styles.detailSectionTitle}>Hotel</Text>
               <Text style={styles.detailMuted}>{formatHotel(day.hotel)}</Text>
+            </View>
+          )}
+          {!!day.pickups?.length && (
+            <View style={styles.detailSection}>
+              <Text style={styles.detailSectionTitle}>Pickups</Text>
+              {day.pickups.map((pickup, index) => (
+                <Text key={`${pickup.at_utc}-${index}`} style={styles.detailMuted}>
+                  {formatRosterInstant(pickup.at_utc, day.date)}
+                </Text>
+              ))}
             </View>
           )}
 

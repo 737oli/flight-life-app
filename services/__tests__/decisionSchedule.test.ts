@@ -79,6 +79,20 @@ describe("currentRosterDecisionRange", () => {
       .toEqual({ startDate: "2026-06-08", endDate: "2026-07-05" });
   });
 
+  it("uses the shared published span instead of the legacy import period", () => {
+    const seed = {
+      ...seedSchedule("2026-05-01", "2026-06-05"),
+      roster_source: {
+        mode: "shared" as const, status: "ready" as const, preview_available: true,
+        covered_period: { start: "2026-05-28", end: "2026-06-28" },
+        last_successful_refresh: "2026-06-01T10:00:00Z", flight_desk_url: "https://example.test/",
+        gaps: [], conflicts: [], stale_dates: [],
+      },
+    };
+    expect(currentRosterDecisionRange(seed, "2026-06-01"))
+      .toEqual({ startDate: "2026-06-01", endDate: "2026-06-28" });
+  });
+
   it("returns null when there is no current or future imported roster period", () => {
     expect(currentRosterDecisionRange(seedSchedule("2026-04-27", "2026-05-24"), "2026-05-31"))
       .toBeNull();

@@ -122,6 +122,16 @@ Do not use `docker compose down -v` unless you intentionally want to delete the 
 
 Then tap Check. Roster import and Home schedule fetches use that stored URL. The final Tailscale acceptance check is the real iPhone path: Settings connection check, roster import, then Home refresh over the Pi URL.
 
+## Switch to the Flight desk roster
+
+1. Set a dedicated `KLM_API_TOKEN` in the Pi's ignored Compose env file and leave `FLIGHT_LIFE_SHARED_ROSTER_ENABLED=false`. The default `KLM_API_URL` is `https://klm-document-parser.onrender.com`. Keep the parser credential on the backend.
+2. Run `docker compose up -d --build` with the existing named volumes. The startup migration adds publication and refresh fields to SQLite.
+3. On the iPhone over Tailscale, open **Settings → Roster → Compare with saved roster**. Review a currently published Duty Plan and one revised publication against the saved Flight Life roster. Resolve unexpected times, leg order, and coverage differences against the source before switching. Preview leaves the local schedule and manual decisions intact.
+4. Save a private SQLite backup with the backend stopped. Set `FLIGHT_LIFE_SHARED_ROSTER_ENABLED=true` and recreate the backend with `docker compose up -d`. Use one backend worker for shared refresh coordination. Tap **Refresh roster** and verify Home, Calendar, and eligible AMS-ending Decisions on the iPhone. The server now rejects direct uploads, and Settings retains the local PDF import history and cleanup controls.
+5. For future publications, upload the Duty Plan in Flight desk. Flight Life checks on launch and foreground, with a five-minute throttle. The Settings refresh bypasses that throttle. Use a Flightbook roster import to verify the same publication and any retiming.
+
+During an upstream outage, Flight Life serves its last saved shared roster. Preserve the pre-switch backup if a rollback is needed. The first shared refresh replaces overlapping local dates, so switching the env flag back by itself cannot restore the original local roster.
+
 ## Operational Notes
 
 - Uploaded source PDFs remain in the `flight_life_rosters` Docker volume.
