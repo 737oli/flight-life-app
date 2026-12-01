@@ -13,7 +13,6 @@ import { FileDown } from "lucide-react-native";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -29,7 +28,6 @@ export function DutyImport({ baseUrl }: { baseUrl: string }) {
   const [result, setResult] = useState<SharedRosterRefresh>();
   const [loading, setLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string>();
-  const [linkError, setLinkError] = useState(false);
   const [importAttempted, setImportAttempted] = useState(false);
   const request = useRef(0);
   const sync = useRosterSyncStatus(baseUrl);
@@ -46,18 +44,15 @@ export function DutyImport({ baseUrl }: { baseUrl: string }) {
     setPreview(undefined);
     setPreviewError(undefined);
     setSource(undefined);
-    setLinkError(false);
     setImportAttempted(false);
     try {
-      const schedule = await fetchNextSevenDaysSchedule({ baseUrl });
+      const [comparison, schedule] = await Promise.all([
+        previewSharedRoster(baseUrl),
+        fetchNextSevenDaysSchedule({ baseUrl }),
+      ]);
       if (attempt !== request.current) return;
       setSource(schedule.roster_source);
-      if (!schedule.roster_source?.preview_available) {
-        setPreviewError("Connect Flight desk in the backend to import duties.");
-        return;
-      }
-      const comparison = await previewSharedRoster(baseUrl);
-      if (attempt === request.current) setPreview(comparison);
+      setPreview(comparison);
     } catch (error) {
       if (attempt === request.current) {
         setPreviewError(error instanceof Error ? error.message : "Duty Plan preview unavailable.");
@@ -100,7 +95,7 @@ export function DutyImport({ baseUrl }: { baseUrl: string }) {
               {previewError && (
                 <Text accessibilityLiveRegion="polite" style={styles.warningText}>{previewError}</Text>
               )}
-              {source?.preview_available && source.mode === "local_pdf" && (
+              {preview && source?.mode === "local_pdf" && (
                 <Text style={styles.resultMeta}>Preview only. Enable the shared roster on the backend to import duties.</Text>
               )}
               {preview && !result && <RosterComparison preview={preview} />}
@@ -116,22 +111,12 @@ export function DutyImport({ baseUrl }: { baseUrl: string }) {
                       : `Updated ${result.changed_dates} roster ${result.changed_dates === 1 ? "date" : "dates"}.`}
                 </Text>
               )}
-              {source?.flight_desk_url && (
-                <TouchableOpacity
-                  accessibilityRole="link"
-                  onPress={() => void Linking.openURL(source.flight_desk_url).catch(() => setLinkError(true))}
-                  style={styles.inlineRetryButton}
-                >
-                  <Text style={styles.inlineRetryText}>Open Flight desk</Text>
-                </TouchableOpacity>
-              )}
-              {linkError && <Text style={styles.warningText}>Could not open Flight desk.</Text>}
             </ScrollView>
             <View style={styles.footer}>
               <TouchableOpacity accessibilityRole="button" onPress={close} style={styles.secondary}>
                 <Text style={styles.inlineRetryText}>{result ? "Done" : "Close"}</Text>
               </TouchableOpacity>
-              {!loading && previewError && (!source || source.preview_available) && (
+              {!loading && previewError && (
                 <TouchableOpacity accessibilityRole="button" onPress={() => void loadPreview()} style={styles.primary}>
                   <Text style={styles.primaryText}>Retry preview</Text>
                 </TouchableOpacity>

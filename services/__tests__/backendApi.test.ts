@@ -9,6 +9,7 @@ import {
   fetchSystemReadiness,
   normalizeBackendBaseUrl,
   overrideStayVsHomeDecision,
+  previewSharedRoster,
 } from "@/services/backendApi";
 
 jest.mock("@react-native-async-storage/async-storage", () => ({
@@ -32,6 +33,29 @@ describe("backendApi", () => {
 
   it("normalizes configured backend base URLs", () => {
     expect(normalizeBackendBaseUrl(" http://127.0.0.1:8010/// ")).toBe("http://127.0.0.1:8010");
+  });
+
+  it("requests the Flight desk preview through the configured backend", async () => {
+    const preview = { period: { start: "2026-11-30", end: "2027-01-24" }, dates: [] };
+    mockFetch.mockResolvedValueOnce(jsonResponse(preview));
+
+    await expect(previewSharedRoster("/api")).resolves.toEqual(preview);
+    expect(mockFetch).toHaveBeenCalledWith(
+      "/api/rosters/shared/preview",
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("reports a missing Flight desk credential from the backend", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse(
+      { detail: "shared_roster_not_configured" },
+      { ok: false, status: 503 }
+    ));
+
+    await expect(previewSharedRoster("/api")).rejects.toMatchObject({
+      status: 503,
+      message: "The backend needs a Flight desk credential.",
+    });
   });
 
   it("fetches system readiness from the normalized backend URL", async () => {
