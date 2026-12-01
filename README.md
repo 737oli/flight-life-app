@@ -1,13 +1,13 @@
 # Flight Life App
 
-Mobile-first Expo app for a private personal flight-duty companion. The app uploads roster PDFs through Settings, reads the parsed backend schedule, keeps a read-only fallback cache for Home, and shows live operations annotations only through the backend.
+Mobile-first Expo app for a private personal flight-duty companion. The app reads the backend schedule, keeps a read-only fallback cache for Home, and shows live operations annotations through the backend.
 
 The production web build is an installable PWA served by Docker Compose with the FastAPI backend. Follow the [deployment guide](docs/product/raspberry-pi-deployment.md) to start the stack or install on iPhone over Tailscale. Expo Go and native builds remain available for development.
 
 ## Current Scope
 
 - Home renders every day in the next 7 days from `/schedule/next-7-days`, including compressed off days and explicit missing-roster days.
-- Settings owns backend API URL, connection status, operational readiness, roster import, current roster/import history, source PDF cleanup, and editable backend preferences.
+- Settings offers **Import Duty** to preview and import a published Duty Plan from Flight desk. It also provides backend connection settings, operational readiness, and editable preferences.
 - Operations data is displayed as annotations for the next relevant flight and in the flight detail panel.
 - The frontend never calls AF/KLM directly and never stores API credentials.
 - If the backend is unavailable, Home renders the last successful cached schedule response when available. Upload/import and live operations still require backend access.

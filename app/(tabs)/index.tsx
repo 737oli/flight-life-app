@@ -364,7 +364,7 @@ export default function TodayScreen() {
               style={styles.primaryButton}
             >
               <FileUp color="#fff" size={18} />
-              <Text style={styles.primaryButtonText}>Roster Settings</Text>
+              <Text style={styles.primaryButtonText}>Open Settings</Text>
             </TouchableOpacity>
           </View>
         ) : (

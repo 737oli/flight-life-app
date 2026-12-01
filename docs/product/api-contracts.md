@@ -26,11 +26,11 @@ The Compose PWA uses the same paths under the same-origin `/api` prefix. Nginx f
 | Endpoint | Method | Backend Owner | Frontend Consumer | Notes |
 | --- | --- | --- | --- | --- |
 | `/health` | `GET` | `main.py` | Settings connection check | No secrets; used to validate configured API URL. |
-| `/rosters/import` | `POST` | `flight_life/api.py`, import/parser services | Settings in local PDF mode | Accepts one PDF in local PDF mode. Shared mode returns `409 upload_in_flight_desk`. |
-| `/rosters/shared/preview` | `POST` | shared roster service | Settings roster comparison | Read-only comparison of Flight desk publication versus saved days. Works before switching sources. |
-| `/rosters/shared/refresh` | `POST` | shared roster service | App launch and foreground, Settings | Applies the latest shared publication in one transaction. Preview mode returns `409 shared_roster_preview_only`. Concurrent refreshes share one result. |
-| `/rosters/imports?limit=10` | `GET` | import history service | Settings current roster/import history | Successful imports only. Does not expose local filesystem paths. `current_import` is the latest successful local PDF import. Shared mode displays it as historical. |
-| `/rosters/imports/{import_id}/source-pdf` | `DELETE` | import history service | Settings source-PDF cleanup | Deletes retained PDF only, clears stored path, records deletion timestamp, preserves parsed data and metadata. |
+| `/rosters/import` | `POST` | `flight_life/api.py`, import/parser services | Direct API in local PDF mode | Accepts one PDF in local PDF mode. Shared mode returns `409 upload_in_flight_desk`. |
+| `/rosters/shared/preview` | `POST` | shared roster service | Settings Import Duty preview | Read-only comparison of Flight desk publication versus saved days. Works before switching sources. |
+| `/rosters/shared/refresh` | `POST` | shared roster service | App launch and foreground, Settings Import Duty confirmation | Applies the latest shared publication in one transaction. Preview mode returns `409 shared_roster_preview_only`. Concurrent refreshes share one result. |
+| `/rosters/imports?limit=10` | `GET` | import history service | Direct API | Successful local imports only. Omits local filesystem paths. `current_import` is the latest successful local PDF import. |
+| `/rosters/imports/{import_id}/source-pdf` | `DELETE` | import history service | Direct API | Deletes retained PDF only, clears stored path, records deletion timestamp, preserves parsed data and metadata. |
 | `/system/readiness` | `GET` | readiness service | Settings operational readiness | Reports provider readiness and missing input names without secrets, coordinates, file paths, or raw provider payloads. |
 | `/schedule/next-7-days` | `GET` | schedule service | Home, Calendar seed request, Decisions | Returns exactly 7 calendar days from `start_date` or today in Europe/Amsterdam. Missing dates are explicit. |
 | `/schedule` | `GET` | schedule service | Calendar agenda, Decisions roster horizon | Requires `start_date` and `end_date`. Returns every requested date in order for the selected range. |

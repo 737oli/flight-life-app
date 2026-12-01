@@ -7,7 +7,7 @@ Last updated: 2026-12-01
 The app has a working private single-user baseline:
 
 - Backend imports roster PDFs, parses and persists roster data, preserves dates outside the imported roster period, and exposes schedule, preferences, traffic-aware decisions, operations, AI advisor, import-history, and operational-readiness APIs.
-- Frontend shows Home, Calendar, Decisions, Settings roster import, current roster/import history, source-PDF cleanup, local data reset, provider readiness, operations panels, deterministic decision surfaces with TomTom commute reasoning when available, and on-demand AI advisor context.
+- Frontend shows Home, Calendar, Decisions, Settings Duty Plan preview and import from Flight desk, local data reset, provider readiness, operations panels, deterministic decision surfaces with TomTom commute reasoning when available, and on-demand AI advisor context.
 - Shared docs are tracked in both child repositories, with the backend repo as the canonical source.
 - Docker Compose runs FastAPI and the installable Expo PWA. Tailscale Serve provides the private HTTPS install URL on Raspberry Pi.
 
@@ -59,5 +59,5 @@ npm run typecheck
 ## Next Recommended Work
 
 1. Run issue `023` when the Raspberry Pi and iPhone/Tailscale setup is available.
-2. Re-test roster import from Settings with the next real roster PDF and confirm the source-PDF delete/local-data reset flows on the target device.
+2. Preview the next published Duty Plan in Settings and confirm the local-data reset flow on the target device.
 3. Complete the [Flight desk rollout](docs/product/raspberry-pi-deployment.md#switch-to-the-flight-desk-roster) after comparing a current and revised publication.

@@ -4,7 +4,7 @@
 
 Flight Life App is a private, personal flight-duty companion for turning roster PDFs into a trustworthy operational dashboard. The implemented baseline uploads a roster PDF from the mobile app, parses it on the backend, persists the parsed schedule, and shows the next 7 days in the iPhone app.
 
-Flight Life can also read the published KLMDocumentParser roster. Once shared mode is enabled, new PDFs are uploaded in Flight desk and the Flight Life backend refreshes its saved schedule from that publication. Settings still manages the historical local PDF imports and their source-file retention.
+Flight Life can also read the published KLMDocumentParser roster. Once shared mode is enabled, new PDFs are uploaded in Flight desk and the Flight Life backend refreshes its saved schedule from that publication. Settings opens the Flight desk preview and import from **Import Duty**. Historical local imports and source-file cleanup remain available through the backend API.
 
 The app is for one pilot/crew member first. It should be clean enough to evolve for another crew member later, but version 1 does not include accounts, multi-user support, public sharing, or a generic crew-market product.
 
@@ -53,14 +53,7 @@ Implemented workflow beyond the first dashboard includes a full roster agenda an
 - GPT is an on-demand advisor only. It cannot override the deterministic backend recommendation.
 - Backend gathers traffic, weather, roster, preference, and decision facts. GPT interprets a compact structured context.
 
-Settings now also owns roster-management trust, source-PDF cleanup, and provider readiness:
-
-- Current roster means the latest successful import.
-- Import history is read-only audit/history, not rollback or old-roster preview.
-- Settings shows current import metadata, recent successful imports, parser warning signal, preserved-days context, and source PDF privacy state.
-- Source PDFs can be deleted irreversibly without deleting parsed roster data, import metadata, or manual decisions.
-- Source-PDF deletion uses an in-app confirmation path so it works consistently across Expo targets.
-- Settings shows privacy-safe operational readiness for AF/KLM, TomTom, Open-Meteo, and OpenAI so missing optional configuration is visible before manual provider testing.
+Settings provides the Flight desk Duty Plan preview and import, backend connection settings, and provider readiness. The preview shows affected dates and the underlying duty differences. Local PDF import history is a read-only audit trail available through the backend API. Source PDF deletion preserves parsed roster data, import metadata, and manual decisions.
 
 ## Data Sources
 
@@ -99,14 +92,7 @@ Weather v1 should use Open-Meteo as secondary context. The backend fetches only 
 
 ## Implemented Baseline
 
-From a clean local setup, the user can:
-
-1. Open the iPhone app.
-2. Go to Settings.
-3. Upload a roster PDF.
-4. See a trustworthy import summary.
-5. Return to Home.
-6. See every day for the next 7 days rendered from parsed backend data.
+With shared roster mode enabled, open **Settings → Import Duty**, review the published Duty Plan, and select **Import schedule**. Home renders the next seven dates from the saved schedule.
 
 The import must preserve existing parsed data outside the newly imported roster period. Overlapping dates are updated only when they are present in the new roster. Failed imports must not corrupt existing data.
 
@@ -181,7 +167,7 @@ Real roster PDFs may be used locally for parser development and manual QA, but c
 
 The backend currently contains a FastAPI app, parser modules for extracting NetLine/Crew roster PDF information, a parser normalization boundary, SQLite persistence with SQLAlchemy/Alembic, a roster upload/import endpoint, date-scoped import merge behavior, current/recent import history APIs, source-PDF deletion, next-7-days and date-range schedule APIs, backend-owned preferences, a deterministic stay-vs-home decision engine with TomTom commute reasoning and preference fallback, backend-only time-specific traffic context with TomTom, backend-only weather context with Open-Meteo summaries, a compact decision context builder, an on-demand OpenAI structured decision advisor endpoint with short-lived cache, a privacy-safe operational readiness endpoint, a backend-only AF/KLM FlightStatus client, a 90-minute operations enrichment API, layout-aware parser coverage for alphanumeric aircraft codes and split flight-number tokens, a guard against text-extraction false-positive flight legs, and a Docker Compose stack shared with the Expo PWA for Raspberry Pi deployment over Tailscale.
 
-The frontend currently contains a backend-driven Home dashboard, Settings roster import, current roster/import history display, source-PDF deletion flow with in-app confirmation, local cached-data reset, backend configuration, operational readiness display, Decisions integration with manual overrides across the current/future imported roster period, an AI advisor panel inside decision surfaces, operations chips/detail panels, a Calendar tab that renders the full imported roster period as a mobile agenda, Jest/ts-jest presenter tests for DTO-to-render-model behavior, and backend API-client/cache tests for URL normalization, readiness behavior, offline health fallback behavior, source-PDF deletion behavior, and local cache clearing.
+The frontend currently contains a backend-driven Home dashboard, a Settings dialog for previewing and importing Duty Plans from Flight desk, local cached-data reset, backend configuration, operational readiness display, Decisions integration with manual overrides across the current/future imported roster period, an AI advisor panel inside decision surfaces, operations chips/detail panels, a Calendar tab that renders the full imported roster period as a mobile agenda, Jest/ts-jest presenter tests for DTO-to-render-model behavior, and backend API-client/cache tests for URL normalization, readiness behavior, offline health fallback behavior, source-PDF deletion behavior, and local cache clearing.
 
 The backend has committed pytest coverage for API smoke behavior, parser characterization, parser normalization, persistence setup, upload/import validation, date-scoped merge behavior, rollback behavior, schedule DTO output, preferences behavior, deterministic stay-vs-home decisions, mocked FlightStatus client normalization, operations enrichment eligibility/fallback behavior, traffic context, weather context, and OpenAI advisor structured-output/cache behavior. The frontend has deterministic presenter tests for Home schedule mapping, Settings import-history/readiness mapping, and backend API-client boundary behavior.
 
