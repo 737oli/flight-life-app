@@ -402,8 +402,25 @@ export class BackendApiError extends Error {
 export const normalizeBackendBaseUrl = (baseUrl: string): string =>
   baseUrl.trim().replace(/\/+$/, "");
 
+export const isRenderBuild = () => process.env.EXPO_PUBLIC_FLIGHT_LIFE_HOSTING === "render";
+
+function checkedBaseUrl(value: string) {
+  const base = normalizeBackendBaseUrl(value);
+  if (isRenderBuild()) {
+    try {
+      const url = new URL(base);
+      if (url.protocol === "https:" && url.hostname.endsWith(".ts.net") &&
+          !url.username && !url.password && !url.search && !url.hash && url.pathname === "/api") {
+        return url.origin + "/api";
+      }
+    } catch { /* Relative URLs must not send roster requests to the public frontend. */ }
+    throw new BackendApiError("Enter the Pi's HTTPS Tailscale address ending in /api.");
+  }
+  return base;
+}
+
 export const getBackendBaseUrl = (): string =>
-  normalizeBackendBaseUrl(
+  isRenderBuild() ? "" : normalizeBackendBaseUrl(
     process.env.EXPO_PUBLIC_FLIGHT_LIFE_API_URL ?? DEFAULT_BACKEND_BASE_URL
   );
 
@@ -413,16 +430,19 @@ export const getConfiguredBackendBaseUrl = async (): Promise<string> => {
 };
 
 export const saveBackendBaseUrl = async (baseUrl: string): Promise<string> => {
-  const normalizedBaseUrl = normalizeBackendBaseUrl(baseUrl);
+  const normalizedBaseUrl = checkedBaseUrl(baseUrl);
   await AsyncStorage.setItem(BACKEND_BASE_URL_STORAGE_KEY, normalizedBaseUrl);
   return normalizedBaseUrl;
 };
+
+const requestBaseUrl = async (override?: string) =>
+  checkedBaseUrl(override || await getConfiguredBackendBaseUrl());
 
 export const fetchBackendHealth = async (
   baseUrl?: string,
   timeoutMs = DEFAULT_TIMEOUT_MS
 ): Promise<BackendHealthResult> => {
-  const normalizedBaseUrl = normalizeBackendBaseUrl(baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(baseUrl);
   const checkedAt = new Date().toISOString();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -464,7 +484,7 @@ export const fetchBackendHealth = async (
 };
 
 export const fetchSystemReadiness = async (baseUrl?: string): Promise<SystemReadinessResponse> => {
-  const normalizedBaseUrl = normalizeBackendBaseUrl(baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(baseUrl);
   const response = await fetch(`${normalizedBaseUrl}/system/readiness`);
 
   if (!response.ok) {
@@ -481,7 +501,7 @@ const requestSharedRoster = async <Result>(
   action: "preview" | "refresh",
   baseUrl?: string
 ): Promise<Result> => {
-  const url = normalizeBackendBaseUrl(baseUrl || await getConfiguredBackendBaseUrl());
+  const url = await requestBaseUrl(baseUrl);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 65_000);
   try {
@@ -527,7 +547,7 @@ export const importRosterPdf = async (
   uploadFile: RosterUploadFile,
   baseUrl?: string
 ): Promise<RosterImportResponse> => {
-  const normalizedBaseUrl = normalizeBackendBaseUrl(baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(baseUrl);
   const formData = new FormData();
 
   if (uploadFile.file) {
@@ -563,7 +583,7 @@ export const importRosterPdf = async (
 export const fetchRosterImportHistory = async (
   options: { limit?: number; baseUrl?: string } = {}
 ): Promise<RosterImportHistoryResponse> => {
-  const normalizedBaseUrl = normalizeBackendBaseUrl(options.baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(options.baseUrl);
   const params = new URLSearchParams();
   params.set("limit", String(options.limit ?? 10));
   const response = await fetch(`${normalizedBaseUrl}/rosters/imports?${params.toString()}`);
@@ -582,7 +602,7 @@ export const deleteRosterImportSourcePdf = async (
   importId: number,
   baseUrl?: string
 ): Promise<DeleteRosterImportSourcePdfResponse> => {
-  const normalizedBaseUrl = normalizeBackendBaseUrl(baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(baseUrl);
   const response = await fetch(`${normalizedBaseUrl}/rosters/imports/${importId}/source-pdf`, {
     method: "DELETE",
   });
@@ -604,7 +624,7 @@ export const deleteRosterImportSourcePdf = async (
 };
 
 export const fetchPreferences = async (baseUrl?: string): Promise<FlightLifePreferences> => {
-  const normalizedBaseUrl = normalizeBackendBaseUrl(baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(baseUrl);
   const response = await fetch(`${normalizedBaseUrl}/preferences`);
 
   if (!response.ok) {
@@ -622,7 +642,7 @@ export const updatePreferences = async (
   preferences: PreferencesUpdate,
   baseUrl?: string
 ): Promise<FlightLifePreferences> => {
-  const normalizedBaseUrl = normalizeBackendBaseUrl(baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(baseUrl);
   const response = await fetch(`${normalizedBaseUrl}/preferences`, {
     method: "PUT",
     headers: {
@@ -647,7 +667,7 @@ export const updatePreferences = async (
 export const fetchNextSevenDaysSchedule = async (
   options: { startDate?: string; baseUrl?: string } = {}
 ): Promise<NextSevenDaysSchedule> => {
-  const normalizedBaseUrl = normalizeBackendBaseUrl(options.baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(options.baseUrl);
   const params = new URLSearchParams();
   if (options.startDate) {
     params.set("start_date", options.startDate);
@@ -669,7 +689,7 @@ export const fetchNextSevenDaysSchedule = async (
 export const fetchScheduleRange = async (
   options: { startDate: string; endDate: string; baseUrl?: string }
 ): Promise<ScheduleResponse> => {
-  const normalizedBaseUrl = normalizeBackendBaseUrl(options.baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(options.baseUrl);
   const params = new URLSearchParams();
   params.set("start_date", options.startDate);
   params.set("end_date", options.endDate);
@@ -690,7 +710,7 @@ export const fetchFlightOperations = async (
   flightLegId: number,
   baseUrl?: string
 ): Promise<FlightOperationsResponse> => {
-  const normalizedBaseUrl = normalizeBackendBaseUrl(baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(baseUrl);
   const response = await fetch(`${normalizedBaseUrl}/operations/flights/${flightLegId}`);
 
   if (!response.ok) {
@@ -713,7 +733,7 @@ export const fetchStayVsHomeDecision = async (
   options: DecisionRequestOptions | string = {}
 ): Promise<StayVsHomeDecision> => {
   const baseUrl = typeof options === "string" ? options : options.baseUrl;
-  const normalizedBaseUrl = normalizeBackendBaseUrl(baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(baseUrl);
   const params = new URLSearchParams();
   if (typeof options !== "string" && options.includeTraffic) {
     params.set("include_traffic", "true");
@@ -739,7 +759,7 @@ export const overrideStayVsHomeDecision = async (
   options: DecisionRequestOptions | string = {}
 ): Promise<StayVsHomeDecision> => {
   const baseUrl = typeof options === "string" ? options : options.baseUrl;
-  const normalizedBaseUrl = normalizeBackendBaseUrl(baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(baseUrl);
   const params = new URLSearchParams();
   if (typeof options !== "string" && options.includeTraffic) {
     params.set("include_traffic", "true");
@@ -773,7 +793,7 @@ export const fetchStayVsHomeAdvisor = async (
   decisionDate: string,
   baseUrl?: string
 ): Promise<AiAdvisorResponse> => {
-  const normalizedBaseUrl = normalizeBackendBaseUrl(baseUrl || await getConfiguredBackendBaseUrl());
+  const normalizedBaseUrl = await requestBaseUrl(baseUrl);
   const response = await fetch(`${normalizedBaseUrl}/decisions/stay-vs-home/${decisionDate}/advisor`, {
     method: "POST",
   });

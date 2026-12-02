@@ -2,7 +2,7 @@
 
 Mobile-first Expo app for a private personal flight-duty companion. The app reads the backend schedule, keeps a read-only fallback cache for Home, and shows live operations annotations through the backend.
 
-The production web build is an installable PWA served by Docker Compose with the FastAPI backend. Follow the [deployment guide](docs/product/raspberry-pi-deployment.md) to start the stack or install on iPhone over Tailscale. Expo Go and native builds remain available for development.
+The production web build is an installable PWA. Install it from the [Render static frontend](docs/product/raspberry-pi-deployment.md#install-from-render-instead) or [directly from the Pi](docs/product/raspberry-pi-deployment.md#install-on-iphone-over-tailscale). Both access the private FastAPI backend over Tailscale. Expo Go and native builds remain available for development.
 
 ## Current Scope
 
@@ -64,7 +64,7 @@ cd ../flight-life-app-server
 uvicorn main:app --reload --host 0.0.0.0 --port 8010
 ```
 
-For iPhone operational testing through a Raspberry Pi, connect the iPhone and Pi to the same Tailscale tailnet and set Settings API URL to:
+For an iPhone **native development build** using the direct API port, connect the iPhone and Pi to the same Tailscale tailnet and set Settings API URL to:
 
 ```text
 http://<pi-tailscale-name-or-ip>:8010

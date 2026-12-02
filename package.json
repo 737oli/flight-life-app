@@ -9,6 +9,7 @@
     "ios": "expo start --ios --port 8090",
     "web": "expo start --web --port 8090",
     "build:web": "expo export --platform web && node scripts/build-service-worker.mjs",
+    "build:render": "EXPO_PUBLIC_FLIGHT_LIFE_HOSTING=render npm run build:web",
     "lint": "expo lint",
     "lan": "expo start --lan --port 8090",
     "test": "jest --runInBand",

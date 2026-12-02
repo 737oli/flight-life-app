@@ -26,6 +26,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   // Only serve assets and routes from the exported shell. API calls bypass the worker.
+  if (!SHELL_PATHS.has(shellPath)) shellPath += "/";
   if (!SHELL_PATHS.has(shellPath)) return;
 
   event.respondWith((async () => {

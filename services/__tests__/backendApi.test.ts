@@ -7,6 +7,7 @@ import {
   fetchScheduleRange,
   fetchStayVsHomeDecision,
   fetchSystemReadiness,
+  getBackendBaseUrl,
   normalizeBackendBaseUrl,
   overrideStayVsHomeDecision,
   previewSharedRoster,
@@ -33,6 +34,23 @@ describe("backendApi", () => {
 
   it("normalizes configured backend base URLs", () => {
     expect(normalizeBackendBaseUrl(" http://127.0.0.1:8010/// ")).toBe("http://127.0.0.1:8010");
+  });
+
+  it("makes no hosted roster requests until a private HTTPS API is configured", async () => {
+    process.env.EXPO_PUBLIC_FLIGHT_LIFE_HOSTING = "render";
+    try {
+      expect(getBackendBaseUrl()).toBe("");
+      for (const url of [undefined, "/api", "http://pi.example.ts.net/api",
+        "https://pi.example.ts.net.evil.example/api", "https://flight-life.onrender.com/api"]) {
+        await expect(previewSharedRoster(url)).rejects.toThrow("Tailscale");
+      }
+      expect(mockFetch).not.toHaveBeenCalled();
+      mockFetch.mockResolvedValueOnce(jsonResponse({ status: "ok" }));
+      expect((await fetchBackendHealth("https://pi.example.ts.net/api/")).ok).toBe(true);
+      expect(mockFetch).toHaveBeenCalledWith("https://pi.example.ts.net/api/health", expect.anything());
+    } finally {
+      delete process.env.EXPO_PUBLIC_FLIGHT_LIFE_HOSTING;
+    }
   });
 
   it("requests the Flight desk preview through the configured backend", async () => {

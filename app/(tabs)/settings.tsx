@@ -35,6 +35,7 @@ import {
   fetchPreferences,
   getBackendBaseUrl,
   getConfiguredBackendBaseUrl,
+  isRenderBuild,
   normalizeBackendBaseUrl,
   saveBackendBaseUrl,
   SystemReadinessResponse,
@@ -164,8 +165,8 @@ export default function SettingsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void loadSystemReadinessForUrl(apiUrl);
-    }, [apiUrl, loadSystemReadinessForUrl])
+      void getConfiguredBackendBaseUrl().then(loadSystemReadinessForUrl);
+    }, [loadSystemReadinessForUrl])
   );
 
   const checkedAtText = useMemo(() => {
@@ -193,7 +194,16 @@ export default function SettingsScreen() {
     }
 
     setStatus("checking");
-    await saveBackendBaseUrl(normalizedUrl);
+    try {
+      await saveBackendBaseUrl(normalizedUrl);
+    } catch (error) {
+      setStatus("offline");
+      setHealthResult({
+        ok: false, baseUrl: normalizedUrl, checkedAt: new Date().toISOString(),
+        message: error instanceof BackendApiError ? error.message : "Could not save API URL",
+      });
+      return;
+    }
     const result = await fetchBackendHealth(normalizedUrl);
     setApiUrl(result.baseUrl);
     setHealthResult(result);
@@ -389,7 +399,7 @@ export default function SettingsScreen() {
               autoCorrect={false}
               keyboardType="url"
               onChangeText={handleApiUrlChange}
-              placeholder="http://127.0.0.1:8010"
+              placeholder={isRenderBuild() ? "https://pi.example.ts.net/api" : "http://127.0.0.1:8010"}
               placeholderTextColor={Colors.light.secondary}
               returnKeyType="done"
               style={styles.input}

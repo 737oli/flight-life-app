@@ -103,6 +103,7 @@ The import must preserve existing parsed data outside the newly imported roster 
 - Backend: Python, FastAPI, SQLAlchemy, Alembic, SQLite.
 - Deployment target: Raspberry Pi with Docker Compose for both the backend and Expo PWA.
 - Remote access for v1: Tailscale Serve provides an HTTPS URL for the PWA within the tailnet.
+- Optional public frontend: Render hosts only static PWA assets. The installed app connects directly to the private Pi over Tailscale, using an address configured on the phone.
 - Later remote exposure: Cloudflare Tunnel only after authentication/security is designed.
 - Frontend install path: add the HTTPS PWA to the iPhone Home Screen. Expo Go and native builds are available for development.
 

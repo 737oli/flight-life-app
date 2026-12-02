@@ -31,6 +31,16 @@ The web service binds to loopback. Set `FLIGHT_LIFE_WEB_PORT` in the backend's i
 
 Tailscale Serve keeps access within the tailnet. Use tailnet policy to limit access to the intended devices. Keep Tailscale Funnel, public port forwarding, and public tunnels off for this deployment. The app expects the root of its HTTPS origin.
 
+## Install from Render instead
+
+Render can host the **frontend only**. The iPhone downloads the app shell from Render, then contacts the Pi directly over Tailscale. Render does not proxy or store roster data. Keep the Compose stack and Tailscale Serve running as above.
+
+1. Create a Render **Static Site** from `737oli/flight-life-app` on `main`. Set Node 22 (`NODE_VERSION=22`), `SKIP_INSTALL_DEPS=true`, build command `npm ci && npm run build:render`, and publish directory `dist`. No provider keys, database, API rewrite, or Pi hostname belong in Render. The build exports directory indexes for deep links.
+2. On the Pi, pull the updated backend and set `FLIGHT_LIFE_BROWSER_ORIGINS` in its ignored `.env` to the **exact HTTPS origin assigned to your site** (no path or wildcard). From the backend checkout run `docker compose up -d --build --wait backend`. This setting authorizes requests from that browser origin; it does not replace Tailscale access control. For Expo web on a LAN address, explicitly add its origin to the comma-separated list.
+3. On the iPhone, open the Render URL in Safari. Tap **Share > Add to Home Screen**, turn on **Open as Web App** if offered, then tap **Add**. Launch the new icon before configuring Settings: the installed app can have separate storage from Safari or a Pi-hosted installation.
+4. With Tailscale connected, enter the HTTPS address from `tailscale serve status` **plus `/api`** in **Settings > Backend > API URL** and tap **Check**. The hosted app sends no backend requests until configured. Do not enter the Render URL, a localhost URL, or any API key.
+5. Load Home once, then disconnect Tailscale and confirm the last synced schedule remains readable without live updates. To troubleshoot, first open the Pi's HTTPS `/api/health` URL in Safari while connected. If it responds but Settings cannot connect, check the exact allowed browser origin and any local-network permission on the phone. The original Pi-hosted Home Screen install remains available without cross-origin requests.
+
 ## Runtime state
 
 The Compose project uses the existing named volumes:
