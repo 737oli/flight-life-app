@@ -8,12 +8,12 @@ The app must protect trust above everything else. It must not silently hide duti
 
 ## 2. Solution Summary
 
-Flight Life App is a private single-user mobile app with a backend running on a Raspberry Pi.
+Flight Life App is a private single-user mobile app with a hosted launch and a portable Pi deployment.
 
 - Frontend: Expo, React Native, Expo Router, TypeScript.
-- Backend: Python, FastAPI, SQLAlchemy, Alembic, SQLite.
-- Deployment: Docker Compose on Raspberry Pi.
-- Remote access: Tailscale VPN for v1.
+- Backend: Python, FastAPI, SQLAlchemy and Alembic; PostgreSQL when hosted, SQLite by default locally.
+- Deployment: [Render and Neon](render-hosting.md) for hosted launch; Docker Compose on Raspberry Pi remains supported.
+- Remote access: owner-only authentication on Render or the private Tailscale VPN on Pi.
 - Live operations: backend-only AF/KLM FlightStatus integration.
 
 The implemented baseline is an end-to-end import and dashboard slice:
@@ -246,8 +246,8 @@ Acceptance criteria:
 - AI advisor responses use a short-lived backend cache keyed by decision/context hash.
 - SQLite is backend persistence.
 - SQLAlchemy and Alembic should be used from the start.
-- Raspberry Pi plus Docker Compose is the v1 deployment target.
-- Tailscale is the v1 remote access path.
+- The hosted launch uses the existing Render static site, free API service and dedicated Neon project.
+- Raspberry Pi with Docker Compose and Tailscale remains the private deployment path.
 - Cloudflare Tunnel is deferred until authentication/security are designed.
 - Raw PDFs are local ignored runtime data.
 - Import history is read-only audit/history, not roster rollback.

@@ -24,10 +24,13 @@ Codex should implement only one issue at a time unless explicitly told otherwise
 | Issue | Title | Type | Area | Status | Blocked by |
 | --- | --- | --- | --- | --- | --- |
 | 023 | Tailscale Raspberry Pi smoke test | human-in-the-loop | backend, deployment | Needs manual validation | 010 |
+| Hosted A | Owner-only API, PostgreSQL restore, PWA gate and synthetic import | deployment | backend, frontend | Implemented | None |
+| Hosted B | Physical iPhone: recovery, import, offline reopen and sign-out | acceptance | mobile | Needs manual validation | Hosted A |
+| Hosted C | Switch to empty real database and manually import Flight desk roster | cutover | deployment | Blocked | Hosted B |
 
 ## Current Milestone
 
-The Flight desk source switch is implemented. The read-only preview and iPhone cutover are pending private validation. See [the rollout steps](raspberry-pi-deployment.md#switch-to-the-flight-desk-roster).
+The active milestone is [hosted launch on free infrastructure](render-hosting.md). The Pi source switch remains available for later private validation.
 
 The most recent Decisions full roster horizon follow-up is complete. Its historical detail lives in [Milestones History](milestones-history.md).
 

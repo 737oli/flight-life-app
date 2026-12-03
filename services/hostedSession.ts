@@ -34,6 +34,9 @@ function lock() {
   publish({mode: "locked"});
   localStorage.removeItem(CACHE);
   localStorage.removeItem(SESSION_KEY);
+  // The same Render origin previously supported a Pi-only frontend.
+  localStorage.removeItem("flightLife.nextSevenDaysSchedule");
+  localStorage.removeItem("flightLife.operationsSnapshots.v1");
 }
 export function getHostedCache() {
   return access.identity && matches(access.identity, previous()) ? localStorage.getItem(CACHE) : null;
@@ -100,7 +103,15 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
   if (!cloudBuild()) return init ? globalThis.fetch(url, init) : globalThis.fetch(url);
   if (!url.startsWith("/api/") || access.mode !== "online") throw Error("Session required.");
   const owner = access.identity!;
-  const result = await globalThis.fetch(url, {...init, credentials: "same-origin", cache: "no-store", redirect: "error"});
+  let result: Response;
+  try {
+    result = await globalThis.fetch(url, {...init, credentials: "same-origin", cache: "no-store", redirect: "error"});
+  } catch (error) {
+    if (!init?.signal?.aborted && access.mode === "online" && matches(owner, previous())) {
+      publish({mode: "offline", identity: owner});
+    }
+    throw error;
+  }
   if (access.mode !== "online" || !matches(owner, previous())) throw Error("Session changed.");
   if (result.status === 401 || result.status === 403) lock();
   return result;

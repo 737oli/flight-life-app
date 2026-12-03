@@ -120,9 +120,9 @@ Testing:
 
 Docker and deployment:
 
-- Target deployment is Raspberry Pi with Docker Compose.
+- Hosted launch: Free Render static PWA and Docker API, dedicated Neon PostgreSQL and single-owner Neon Auth. Follow `docs/product/render-hosting.md`; no real data or provider keys before synthetic iPhone acceptance.
 - Backend state should live in mounted volumes for SQLite, uploaded PDFs, logs, and ignored env config.
-- Remote v1 access is through Tailscale VPN, not a public unauthenticated endpoint.
+- Private Pi/Compose access is through Tailscale VPN. Never expose the unauthenticated private-mode backend publicly.
 - Cloudflare Tunnel is a later hardening track after authentication/security is designed.
 - Traffic v1 uses backend-only TomTom calls for AMS-home and home-AMS stay-vs-home routes.
 - Weather v1 uses backend-only Open-Meteo context as secondary decision input.

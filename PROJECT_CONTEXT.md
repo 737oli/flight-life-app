@@ -101,9 +101,8 @@ The import must preserve existing parsed data outside the newly imported roster 
 
 - Frontend: Expo, React Native, Expo Router, TypeScript, npm.
 - Backend: Python, FastAPI, SQLAlchemy, Alembic, SQLite.
-- Deployment target: Raspberry Pi with Docker Compose for both the backend and Expo PWA.
-- Remote access for v1: Tailscale Serve provides an HTTPS URL for the PWA within the tailnet.
-- Optional public frontend: Render hosts only static PWA assets. The installed app connects directly to the private Pi over Tailscale, using an address configured on the phone.
+- Hosted launch: Render static PWA plus free Docker API, dedicated Neon PostgreSQL and owner-only authentication over same-origin `/api`. No PDF uploads, traffic, weather, or AI in hosted mode. See [release gates](docs/product/render-hosting.md).
+- Private alternative: Raspberry Pi with Docker Compose and Tailscale Serve. SQLite and the Pi configuration remain independent of the hosted dataset.
 - Later remote exposure: Cloudflare Tunnel only after authentication/security is designed.
 - Frontend install path: add the HTTPS PWA to the iPhone Home Screen. Expo Go and native builds are available for development.
 

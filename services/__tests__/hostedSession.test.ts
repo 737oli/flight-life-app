@@ -39,3 +39,16 @@ it("does not restore QA information after cutover or sign back in after an offli
   expect(getAccess().mode).toBe("locked");
   expect(getHostedCache()).toBeNull();
 });
+
+it("locks actions on a dropped connection and clears prior site caches on sign-out", async () => {
+  await checkSession();
+  storage.set("flightLife.nextSevenDaysSchedule", "old schedule");
+  setHostedCache("planned");
+  (global.fetch as jest.Mock).mockRejectedValueOnce(new Error("offline"));
+  await expect(apiFetch("/api/preferences")).rejects.toThrow("offline");
+  expect(getAccess().mode).toBe("offline");
+  expect(getHostedCache()).toBe("planned");
+  await signOut();
+  expect(storage.has("flightLife.nextSevenDaysSchedule")).toBe(false);
+  expect(getHostedCache()).toBeNull();
+});

@@ -12,6 +12,8 @@ Use [Current Status](../../CURRENT_STATUS.md) for current state and [Kanban](../
 
 ## Active Or Manual Validation
 
+- [Hosted iPhone acceptance and real-data cutover](../product/render-hosting.md) - synthetic device checks must pass before provider keys or real imports.
+
 - [023 - Tailscale Raspberry Pi smoke test](023-tailscale-pi-smoke-test.md) - needs manual validation.
 
 ## Completed Drafts

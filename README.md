@@ -2,7 +2,7 @@
 
 Mobile-first Expo app for a private personal flight-duty companion. The app reads the backend schedule, keeps a read-only fallback cache for Home, and shows live operations annotations through the backend.
 
-The production web build is an installable PWA. Install it from the [Render static frontend](docs/product/raspberry-pi-deployment.md#install-from-render-instead) or [directly from the Pi](docs/product/raspberry-pi-deployment.md#install-on-iphone-over-tailscale). Both access the private FastAPI backend over Tailscale. Expo Go and native builds remain available for development.
+The [hosted PWA](https://flight-life-app.onrender.com) uses an owner-only API without a VPN. See the [hosted release and iPhone acceptance guide](docs/product/render-hosting.md). The [private Pi installation](docs/product/raspberry-pi-deployment.md#install-on-iphone-over-tailscale) still uses Tailscale. Expo Go and native builds remain available for development.
 
 ## Current Scope
 

@@ -14,6 +14,8 @@ The Compose PWA uses the same paths under the same-origin `/api` prefix. Nginx f
 
 ## Source-Of-Truth Rules
 
+On Render, `/api` is a same-origin rewrite. Hosted-only auth endpoints: POST `/auth/login` (email, password), GET `/auth/session` (owner ID, dataset), POST `/auth/logout`, POST `/auth/request-reset` (email) and POST `/auth/reset` (token, password). Only health and session bootstrap/recovery/logout are public. All mutations require the exact site Origin. Protected reads/writes require an owner cookie; `401`/`403` lock the client. Never cache HTTP API responses. The first hosted shared refresh requires `?confirmed=true` from Settings; an automatic first refresh returns `409 first_import_confirmation_required`. See [hosted runbook](render-hosting.md).
+
 - Roster PDFs define the planned schedule.
 - Schedule endpoints return planned roster facts and must not silently hide, reorder, or rewrite duties.
 - AF/KLM operations data annotates eligible near-term flights only.

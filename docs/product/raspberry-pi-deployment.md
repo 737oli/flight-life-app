@@ -33,7 +33,7 @@ Tailscale Serve keeps access within the tailnet. Use tailnet policy to limit acc
 
 ## Install from Render instead
 
-Render can host the **frontend only**. The iPhone downloads the app shell from Render, then contacts the Pi directly over Tailscale. Render does not proxy or store roster data. Keep the Compose stack and Tailscale Serve running as above.
+For the current no-Pi deployment use the [hosted PWA and API guide](render-hosting.md). The instructions below are for a separate **frontend-only** static site built without the cloud flag or API rewrite. In this alternative the iPhone downloads the shell from Render, then contacts the Pi directly over Tailscale.
 
 1. Create a Render **Static Site** from `737oli/flight-life-app` on `main`. Set Node 22 (`NODE_VERSION=22`), `SKIP_INSTALL_DEPS=true`, build command `npm ci && npm run build:render`, and publish directory `dist`. No provider keys, database, API rewrite, or Pi hostname belong in Render. The build exports directory indexes for deep links.
 2. On the Pi, pull the updated backend and set `FLIGHT_LIFE_BROWSER_ORIGINS` in its ignored `.env` to the **exact HTTPS origin assigned to your site** (no path or wildcard). From the backend checkout run `docker compose up -d --build --wait backend`. This setting authorizes requests from that browser origin; it does not replace Tailscale access control. For Expo web on a LAN address, explicitly add its origin to the comma-separated list.

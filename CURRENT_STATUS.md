@@ -1,6 +1,6 @@
 # Current Status: Flight Life App
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 ## Current State
 
@@ -10,7 +10,7 @@ The app has a working private single-user baseline:
 - Frontend shows Home, Calendar, Decisions, Settings Duty Plan preview and import from Flight desk, local data reset, provider readiness, operations panels, deterministic decision surfaces with TomTom commute reasoning when available, and on-demand AI advisor context.
 - Shared docs are tracked in both child repositories, with the backend repo as the canonical source.
 - Docker Compose runs FastAPI and the installable Expo PWA. Tailscale Serve provides the private HTTPS install URL on Raspberry Pi.
-- An optional [Render frontend build](docs/product/raspberry-pi-deployment.md#install-from-render-instead) supports iPhone Home Screen installation; the API stays on the Pi over Tailscale. Real-device validation is still open.
+- The [hosted PWA and API](docs/product/render-hosting.md) use Render and dedicated Neon PostgreSQL/Auth. Hosted acceptance uses only synthetic data. The separate Pi/SQLite deployment remains supported.
 - Home includes the [AMS departure and turnaround brief](docs/product/api-contracts.md#ams-departure-and-turnaround), stand-based transport chips, and a popup-only countdown. Validate live target availability and the inbound on-block observation during an actual AMS turn.
 
 ## Active Milestone
@@ -60,6 +60,6 @@ npm run typecheck
 
 ## Next Recommended Work
 
-1. Run issue `023` when the Raspberry Pi and iPhone/Tailscale setup is available.
-2. Preview the next published Duty Plan in Settings and confirm the local-data reset flow on the target device.
-3. Complete the [Flight desk rollout](docs/product/raspberry-pi-deployment.md#switch-to-the-flight-desk-roster) after comparing a current and revised publication.
+1. Complete [hosted iPhone acceptance](docs/product/render-hosting.md#synthetic-release-gate) on synthetic data, including account recovery, offline reopening and sign-out.
+2. Only after acceptance, switch both hosted database URLs to the fresh real target and manually import the first Flight desk publication.
+3. Run issue `023` when the Raspberry Pi is available.
