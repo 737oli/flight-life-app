@@ -11,6 +11,8 @@ let version = 0;
 const listeners = new Set<() => void>();
 export const getAccess = () => access;
 export const getServerAccess = () => initial;
+export const advisorAvailable = (state: Access) =>
+  !cloudBuild() || (state.mode === "online" && state.identity?.dataset === "roster");
 export function subscribeAccess(fn: () => void) {
   listeners.add(fn);
   return () => { listeners.delete(fn); };

@@ -10,7 +10,7 @@ The app has a working private single-user baseline:
 - Frontend shows Home, Calendar, Decisions, Settings Duty Plan preview and import from Flight desk, local data reset, provider readiness, operations panels, deterministic decision surfaces with TomTom commute reasoning when available, and on-demand AI advisor context.
 - Shared docs are tracked in both child repositories, with the backend repo as the canonical source.
 - Docker Compose runs FastAPI and the installable Expo PWA. Tailscale Serve provides the private HTTPS install URL on Raspberry Pi.
-- The [hosted PWA and API](docs/product/render-hosting.md) use Render and dedicated Neon PostgreSQL/Auth. Hosted acceptance uses only synthetic data. The separate Pi/SQLite deployment remains supported.
+- The [hosted PWA and API](docs/product/render-hosting.md) use Render and dedicated Neon PostgreSQL/Auth. After iPhone acceptance, production switched to the real database. The QA database is separate and retained; the Pi/SQLite deployment remains supported.
 - Home includes the [AMS departure and turnaround brief](docs/product/api-contracts.md#ams-departure-and-turnaround), stand-based transport chips, and a popup-only countdown. Validate live target availability and the inbound on-block observation during an actual AMS turn.
 
 ## Active Milestone
@@ -60,6 +60,6 @@ npm run typecheck
 
 ## Next Recommended Work
 
-1. Complete [hosted iPhone acceptance](docs/product/render-hosting.md#synthetic-release-gate) on synthetic data, including account recovery, offline reopening and sign-out.
-2. Only after acceptance, switch both hosted database URLs to the fresh real target and manually import the first Flight desk publication.
+1. In hosted Settings, check Operational readiness and manually preview/import the first real Flight desk publication.
+2. Verify a real near-departure flight, predicted traffic and an on-demand advisor result on the iPhone. Provider readiness is not a connectivity or billing check.
 3. Run issue `023` when the Raspberry Pi is available.

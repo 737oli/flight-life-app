@@ -8,7 +8,7 @@ import {
 import { recommendationLabel } from "@/services/decisionPresentation";
 import { AlertCircle, BrainCircuit, CheckCircle, RefreshCw, Sparkles } from "lucide-react-native";
 import React from "react";
-import { cloudBuild } from "@/services/hostedSession";
+import { advisorAvailable, getAccess, getServerAccess, subscribeAccess } from "@/services/hostedSession";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -24,6 +24,7 @@ type AdvisorState =
   | { status: "error"; message: string };
 
 export function AiAdvisorPanel({ decision }: { decision: StayVsHomeDecision }) {
+  const access = React.useSyncExternalStore(subscribeAccess, getAccess, getServerAccess);
   const [advisorState, setAdvisorState] = React.useState<AdvisorState>({ status: "idle" });
 
   const analyze = React.useCallback(async () => {
@@ -46,7 +47,7 @@ export function AiAdvisorPanel({ decision }: { decision: StayVsHomeDecision }) {
     }
   }, [decision.decision_date]);
 
-  if (cloudBuild()) return null;
+  if (!advisorAvailable(access)) return null;
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>

@@ -101,7 +101,7 @@ The import must preserve existing parsed data outside the newly imported roster 
 
 - Frontend: Expo, React Native, Expo Router, TypeScript, npm.
 - Backend: Python, FastAPI, SQLAlchemy, Alembic, SQLite.
-- Hosted launch: Render static PWA plus free Docker API, dedicated Neon PostgreSQL and owner-only authentication over same-origin `/api`. No PDF uploads, traffic, weather, or AI in hosted mode. See [release gates](docs/product/render-hosting.md).
+- Hosted production: Render static PWA plus free Docker API, dedicated Neon PostgreSQL and owner-only authentication over same-origin `/api`. Flight desk is the roster source; no hosted PDF uploads. Real rosters support AF/KLM operations, TomTom commute estimates, Open-Meteo context and the on-demand OpenAI advisor. The separate synthetic dataset disables external providers. See the [hosted runbook](docs/product/render-hosting.md).
 - Private alternative: Raspberry Pi with Docker Compose and Tailscale Serve. SQLite and the Pi configuration remain independent of the hosted dataset.
 - Later remote exposure: Cloudflare Tunnel only after authentication/security is designed.
 - Frontend install path: add the HTTPS PWA to the iPhone Home Screen. Expo Go and native builds are available for development.

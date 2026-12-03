@@ -33,7 +33,7 @@ export default function HostedGate({children}: PropsWithChildren) {
   }, []);
   if (!resetToken && access.mode === "checking") return <View style={styles.page}><ActivityIndicator accessibilityLabel="Checking session" /></View>;
   if (resetToken || access.mode === "locked") return <SignIn token={resetToken} onReset={() => setToken("")}/>;
-  return <View style={{flex:1}}>
+  return <View key={access.identity?.dataset} style={{flex:1}}>
     {access.identity?.dataset === "synthetic" && <Text style={styles.banner}>Test roster · synthetic data only</Text>}
     {access.mode === "offline" ? <OfflineSchedule/> : children}
   </View>;

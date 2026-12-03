@@ -25,8 +25,8 @@ Codex should implement only one issue at a time unless explicitly told otherwise
 | --- | --- | --- | --- | --- | --- |
 | 023 | Tailscale Raspberry Pi smoke test | human-in-the-loop | backend, deployment | Needs manual validation | 010 |
 | Hosted A | Owner-only API, PostgreSQL restore, PWA gate and synthetic import | deployment | backend, frontend | Implemented | None |
-| Hosted B | Physical iPhone: recovery, import, offline reopen and sign-out | acceptance | mobile | Needs manual validation | Hosted A |
-| Hosted C | Switch to empty real database and manually import Flight desk roster | cutover | deployment | Blocked | Hosted B |
+| Hosted B | Physical iPhone synthetic acceptance | acceptance | mobile | Owner accepted | Hosted A |
+| Hosted C | Switch to real database, configure providers and manually import Flight desk roster | cutover | deployment | Real database selected; owner configuration and first import | Hosted B |
 
 ## Current Milestone
 

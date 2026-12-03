@@ -1,4 +1,4 @@
-import { getHostedCache, setHostedCache, checkSession, getAccess, signOut, apiFetch } from "../hostedSession";
+import { getHostedCache, setHostedCache, checkSession, getAccess, signOut, apiFetch, advisorAvailable } from "../hostedSession";
 
 const storage = new Map<string, string>();
 beforeEach(() => {
@@ -30,11 +30,14 @@ it("keeps an authenticated snapshot through network loss but not an explicit rej
 it("does not restore QA information after cutover or sign back in after an offline logout", async () => {
   await checkSession();
   setHostedCache("synthetic");
+  expect(advisorAvailable(getAccess())).toBe(false);
   (global.fetch as jest.Mock).mockResolvedValueOnce(Response.json({ owner: "test-owner", dataset: "roster" }));
   await checkSession();
+  expect(advisorAvailable(getAccess())).toBe(true);
   expect(getHostedCache()).toBeNull();
   (global.fetch as jest.Mock).mockRejectedValue(new Error("offline"));
   await signOut();
+  expect(advisorAvailable(getAccess())).toBe(false);
   await checkSession();
   expect(getAccess().mode).toBe("locked");
   expect(getHostedCache()).toBeNull();
