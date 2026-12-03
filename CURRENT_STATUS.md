@@ -15,7 +15,9 @@ The app has a working private single-user baseline:
 
 ## Active Milestone
 
-The Flight desk roster comparison and shared-source switch are implemented behind backend configuration. The Pi remains in local PDF mode by default. Validate the preview against a current and revised publication on the iPhone before enabling shared mode.
+[Local development and deliberate releases](docs/product/local-development-and-release.md): daily work is on `develop` in both repos; Render stays on `main`. The [first live iPhone field check](docs/product/first-live-field-check.md) is pending owner observation, not covered by synthetic acceptance.
+
+December 3 local rehearsal: 129 backend and 37 frontend tests passed, as did typecheck, lint and the hosted web build. A mobile-sized browser using disposable SQLite showed seven Home dates, a 56-day Calendar, and the fictional flight's Roster Plan and Operations. No live provider observations were made.
 
 Most recent completed local issues:
 
@@ -60,6 +62,6 @@ npm run typecheck
 
 ## Next Recommended Work
 
-1. In hosted Settings, check Operational readiness and manually preview/import the first real Flight desk publication.
-2. Verify a real near-departure flight, predicted traffic and an on-demand advisor result on the iPhone. Provider readiness is not a connectivity or billing check.
+1. On the existing hosted iPhone app, follow the field checklist: verify readiness, preview the publication, import only if needed and compare one duty on Home and Calendar.
+2. During one AMS turn, record stand/transport, TOBT/TSAT and BMC observations privately. Create sanitized follow-up issues only for confirmed mismatches.
 3. Run issue `023` when the Raspberry Pi is available.

@@ -106,7 +106,7 @@ Preview a sync without changing files:
 ../flight-life-app-server/scripts/sync-shared-docs.sh --dry-run
 ```
 
-After syncing, review, commit, and push the docs changes in both child repositories. Do not hand-edit the same shared docs separately in both repos.
+After syncing, review, commit, and push the docs changes to `develop` in both child repositories. Do not hand-edit the same shared docs separately. Only an explicit "release to production" promotes a tested batch to `main`. See [Local development and deliberate releases](docs/product/local-development-and-release.md) for Mac/iPhone setup and the release checklist.
 
 ## Project Structure
 

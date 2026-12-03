@@ -2,6 +2,8 @@
 
 The iPhone Home Screen URL is https://flight-life-app.onrender.com. This deployment needs neither a Pi nor a VPN. The Expo frontend is a Render Static Site. Its Blueprint rewrites only `/api/*` to the free Docker web service. Credentials, PostgreSQL and provider calls are backend-only; the free web service has no attached disk. Expect a cold start after inactivity. Do not configure keep-alive polling.
 
+For day-to-day branch use, the local synthetic smoke test and how to promote a tested batch, see [Local development and deliberate releases](local-development-and-release.md). The hosted QA setup below describes the initial cutover; do not switch the live database back to QA for routine rehearsals.
+
 ## Synthetic release gate
 
 1. In Safari on the iPhone, open the site with Tailscale off. Use Share > Add to Home Screen; open the installed icon (Safari and the installed app can have separate sessions).

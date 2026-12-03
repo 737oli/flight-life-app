@@ -27,10 +27,11 @@ Codex should implement only one issue at a time unless explicitly told otherwise
 | Hosted A | Owner-only API, PostgreSQL restore, PWA gate and synthetic import | deployment | backend, frontend | Implemented | None |
 | Hosted B | Physical iPhone synthetic acceptance | acceptance | mobile | Owner accepted | Hosted A |
 | Hosted C | Switch to real database, configure providers and manually import Flight desk roster | cutover | deployment | Real database selected; owner configuration and first import | Hosted B |
+| Field 1 | [Verify one real roster and AMS turn on the installed iPhone PWA](first-live-field-check.md) | acceptance | mobile | Awaiting owner observation | Correct published duty and an eligible AMS turn |
 
 ## Current Milestone
 
-The active milestone is [hosted launch on free infrastructure](render-hosting.md). The Pi source switch remains available for later private validation.
+The active milestone is [local development and deliberate releases](local-development-and-release.md), followed by the field check above. Rehearsals use local synthetic data and do not require a production deploy. The Pi smoke test remains deferred until hardware is available.
 
 The most recent Decisions full roster horizon follow-up is complete. Its historical detail lives in [Milestones History](milestones-history.md).
 

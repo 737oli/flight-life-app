@@ -84,7 +84,8 @@ Real roster PDFs may be used locally for parser development and manual QA. Keep 
 - Shared project docs are tracked in both child repositories so GitHub Copilot and other repo-local tools can reference them.
 - The canonical shared docs source is the backend repo copy: `flight-life-app-server/AGENTS.md`, `flight-life-app-server/CURRENT_STATUS.md`, `flight-life-app-server/PROJECT_CONTEXT.md`, and `flight-life-app-server/docs/`.
 - Do not hand-edit shared docs twice. Edit the backend repo copy, then run `flight-life-app-server/scripts/sync-shared-docs.sh` to copy shared docs into `flight-life-app/`.
-- After syncing shared docs, commit and push the shared-doc changes in both child repositories.
+- Work on `develop` in both child repos. "Commit and push" means push to `develop`, including synced docs. Only "release to production" authorizes promoting the tested batch to `main`; both Render services watch `main`.
+- Follow [Local development and deliberate releases](docs/product/local-development-and-release.md) for private local setup, synthetic smoke testing and the backend-first release checklist.
 - Check git status inside the relevant child repo before code edits.
 - Never revert user changes unless explicitly requested.
 - The frontend may have local uncommitted user work; work with it, do not undo it.

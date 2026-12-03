@@ -12,6 +12,8 @@ Use [Current Status](../../CURRENT_STATUS.md) for current state and [Kanban](../
 
 ## Active Or Manual Validation
 
+- [First live iPhone field check](../product/first-live-field-check.md) - awaiting one real duty and AMS turnaround; publish sanitized mismatches only.
+
 - [Hosted real-data cutover](../product/render-hosting.md) - production database selected after owner acceptance; provider configuration and first real import are owner actions.
 
 - [023 - Tailscale Raspberry Pi smoke test](023-tailscale-pi-smoke-test.md) - needs manual validation.

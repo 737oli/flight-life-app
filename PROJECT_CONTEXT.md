@@ -26,7 +26,7 @@ Shared project docs are committed into both child repositories so GitHub Copilot
 - `flight-life-app-server/PROJECT_CONTEXT.md`
 - `flight-life-app-server/docs/`
 
-When shared docs change, edit the backend repo copy, run `flight-life-app-server/scripts/sync-shared-docs.sh`, then commit and push the resulting docs changes in both child repositories.
+When shared docs change, edit the backend repo copy, run `flight-life-app-server/scripts/sync-shared-docs.sh`, then commit and push the resulting docs changes to `develop` in both child repositories. See [Local development and deliberate releases](docs/product/local-development-and-release.md) before promoting anything to `main`.
 
 ## Current Status Entry Point
 

@@ -17,7 +17,7 @@ The frontend repo contains a synced copy for repo-local context.
 
 ## Update Flow
 
-1. Edit shared docs in `flight-life-app-server/`.
+1. Check both repos are on `develop` with `git status -sb` before editing or syncing. Edit shared docs in `flight-life-app-server/`.
 2. Run the sync command from the workspace:
 
    ```bash
@@ -25,8 +25,10 @@ The frontend repo contains a synced copy for repo-local context.
    ```
 
 3. Review `git status` in both child repositories.
-4. Commit and push the backend docs/source changes.
-5. Commit and push the frontend synced docs changes.
+4. Commit and push the backend docs/source changes to `develop`.
+5. Commit and push the frontend synced docs changes to `develop`.
+
+"Commit and push" is not a release. Only an explicit "release to production" authorizes promoting the tested batch to `main`. See the [release checklist](../product/local-development-and-release.md).
 
 ## Preview Sync
 
