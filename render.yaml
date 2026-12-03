@@ -1,0 +1,27 @@
+services:
+  - type: web
+    runtime: static
+    name: flight-life-app
+    repo: https://github.com/737oli/flight-life-app
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: npm ci && npm run build:render
+    staticPublishPath: ./dist
+    envVars:
+      - key: EXPO_PUBLIC_FLIGHT_LIFE_CLOUD
+        value: "true"
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+      - key: NODE_VERSION
+        value: "22"
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://flight-life-api.onrender.com/*
+    headers:
+      - path: /api/*
+        name: Cache-Control
+        value: private, no-store
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer

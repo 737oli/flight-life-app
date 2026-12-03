@@ -49,7 +49,7 @@ export const buildProviderReadinessModel = (
     id: provider.id,
     label: provider.label,
     statusLabel,
-    tone: provider.status === "ready" ? "success" : "warning",
+    tone: provider.status === "ready" ? "success" : provider.status === "disabled" ? "neutral" : "warning",
     detailLabel: detailParts.join(" · ") || "No extra context",
   };
 };
@@ -58,6 +58,8 @@ const providerStatusLabel = (status: string) => {
   switch (status) {
     case "ready":
       return "Ready";
+    case "disabled":
+      return "Disabled";
     case "partial":
       return "Partial";
     case "not_configured":

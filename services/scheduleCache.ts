@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import {clearHostedCache, cloudBuild, getHostedCache, setHostedCache} from "./hostedSession";
 
 import type { NextSevenDaysSchedule } from "@/services/backendApi";
 
@@ -16,12 +17,13 @@ export const saveScheduleCache = async (
     cachedAt: new Date().toISOString(),
     schedule,
   };
-  await AsyncStorage.setItem(SCHEDULE_CACHE_KEY, JSON.stringify(cachedSchedule));
+  if (cloudBuild()) setHostedCache(JSON.stringify(cachedSchedule));
+  else await AsyncStorage.setItem(SCHEDULE_CACHE_KEY, JSON.stringify(cachedSchedule));
   return cachedSchedule;
 };
 
 export const loadScheduleCache = async (): Promise<CachedSchedule | null> => {
-  const value = await AsyncStorage.getItem(SCHEDULE_CACHE_KEY);
+  const value = cloudBuild() ? getHostedCache() : await AsyncStorage.getItem(SCHEDULE_CACHE_KEY);
   if (!value) {
     return null;
   }
@@ -38,5 +40,6 @@ export const loadScheduleCache = async (): Promise<CachedSchedule | null> => {
 };
 
 export const clearScheduleCache = async (): Promise<void> => {
+  if (cloudBuild()) return clearHostedCache();
   await AsyncStorage.removeItem(SCHEDULE_CACHE_KEY);
 };

@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import {cloudBuild} from "./hostedSession";
 
 import type {
   FlightOperationsResponse,
@@ -85,6 +86,7 @@ export function snapshotMatchesFlight(snapshot: CachedOperationSnapshot, flight:
 export const saveOperationSnapshot = async (
   operations: FlightOperationsResponse
 ): Promise<CachedOperationSnapshot | null> => {
+  if (cloudBuild()) return null;
   const annotation = buildLiveOperationAnnotation(operations);
   if (!annotation) {
     return null;
@@ -157,6 +159,7 @@ const annotationFieldsFromLive = (live: OperationsLiveData) => ({
 });
 
 const loadOperationSnapshotStore = async (): Promise<OperationSnapshotStore> => {
+  if (cloudBuild()) return {};
   const value = await AsyncStorage.getItem(OPERATIONS_SNAPSHOT_CACHE_KEY);
   if (!value) {
     return {};

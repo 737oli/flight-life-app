@@ -54,7 +54,7 @@ export const refreshRoster = async (
 
   attempts.set(baseUrl, state);
   state.lastAttempt = now;
-  const request = refreshSharedRoster(baseUrl)
+  const request = (options.manual ? refreshSharedRoster(baseUrl, true) : refreshSharedRoster(baseUrl))
     .then((result) => {
       revision += 1;
       publish(state, { revision, pending: false, error: null });
@@ -62,7 +62,7 @@ export const refreshRoster = async (
     })
     .catch((error: unknown) => {
       const previewOnly = error instanceof BackendApiError &&
-        (error.errors.includes("shared_roster_preview_only") || error.status === 404);
+        (error.errors.includes("first_import_confirmation_required") || error.errors.includes("shared_roster_preview_only") || error.status === 404);
       publish(state, {
         ...state.snapshot,
         pending: false,

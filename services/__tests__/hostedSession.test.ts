@@ -1,0 +1,41 @@
+import { getHostedCache, setHostedCache, checkSession, getAccess, signOut, apiFetch } from "../hostedSession";
+
+const storage = new Map<string, string>();
+beforeEach(() => {
+  process.env.EXPO_PUBLIC_FLIGHT_LIFE_CLOUD = "true";
+  storage.clear();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  } });
+  global.fetch = jest.fn().mockImplementation(async () => Response.json({ owner: "test-owner", dataset: "synthetic" }));
+});
+afterEach(() => { delete process.env.EXPO_PUBLIC_FLIGHT_LIFE_CLOUD; });
+
+it("keeps an authenticated snapshot through network loss but not an explicit rejection", async () => {
+  await checkSession();
+  setHostedCache("planned");
+  (global.fetch as jest.Mock).mockRejectedValueOnce(new Error("offline"));
+  await checkSession();
+  expect(getAccess().mode).toBe("offline");
+  expect(getHostedCache()).toBe("planned");
+  await checkSession();
+  (global.fetch as jest.Mock).mockResolvedValueOnce(new Response(null, {status: 401}));
+  await apiFetch("/api/preferences");
+  expect(getAccess().mode).toBe("locked");
+  expect(getHostedCache()).toBeNull();
+});
+
+it("does not restore QA information after cutover or sign back in after an offline logout", async () => {
+  await checkSession();
+  setHostedCache("synthetic");
+  (global.fetch as jest.Mock).mockResolvedValueOnce(Response.json({ owner: "test-owner", dataset: "roster" }));
+  await checkSession();
+  expect(getHostedCache()).toBeNull();
+  (global.fetch as jest.Mock).mockRejectedValue(new Error("offline"));
+  await signOut();
+  await checkSession();
+  expect(getAccess().mode).toBe("locked");
+  expect(getHostedCache()).toBeNull();
+});

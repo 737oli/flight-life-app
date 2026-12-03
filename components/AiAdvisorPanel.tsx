@@ -8,6 +8,7 @@ import {
 import { recommendationLabel } from "@/services/decisionPresentation";
 import { AlertCircle, BrainCircuit, CheckCircle, RefreshCw, Sparkles } from "lucide-react-native";
 import React from "react";
+import { cloudBuild } from "@/services/hostedSession";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -45,6 +46,7 @@ export function AiAdvisorPanel({ decision }: { decision: StayVsHomeDecision }) {
     }
   }, [decision.decision_date]);
 
+  if (cloudBuild()) return null;
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>

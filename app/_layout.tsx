@@ -3,6 +3,8 @@ import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import 'react-native-reanimated';
+import HostedGate from "@/components/HostedGate";
+import { cloudBuild } from "@/services/hostedSession";
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
@@ -21,8 +23,8 @@ export default function RootLayout() {
   }, []);
 
   return (
-          <GestureHandlerRootView>
-            <RootLayoutNav />
+          <GestureHandlerRootView style={{flex:1}}>
+            {cloudBuild() ? <HostedGate><RootLayoutNav /></HostedGate> : <RootLayoutNav />}
           </GestureHandlerRootView>
   );
 }

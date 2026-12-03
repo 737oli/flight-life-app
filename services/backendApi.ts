@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { apiFetch as fetch, cloudBuild } from "./hostedSession";
 
 const DEFAULT_BACKEND_BASE_URL = "http://127.0.0.1:8010";
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -405,6 +406,7 @@ export const normalizeBackendBaseUrl = (baseUrl: string): string =>
 export const isRenderBuild = () => process.env.EXPO_PUBLIC_FLIGHT_LIFE_HOSTING === "render";
 
 function checkedBaseUrl(value: string) {
+  if (cloudBuild()) return "/api";
   const base = normalizeBackendBaseUrl(value);
   if (isRenderBuild()) {
     try {
@@ -420,16 +422,18 @@ function checkedBaseUrl(value: string) {
 }
 
 export const getBackendBaseUrl = (): string =>
-  isRenderBuild() ? "" : normalizeBackendBaseUrl(
+  cloudBuild() ? "/api" : isRenderBuild() ? "" : normalizeBackendBaseUrl(
     process.env.EXPO_PUBLIC_FLIGHT_LIFE_API_URL ?? DEFAULT_BACKEND_BASE_URL
   );
 
 export const getConfiguredBackendBaseUrl = async (): Promise<string> => {
+  if (cloudBuild()) return "/api";
   const storedValue = await AsyncStorage.getItem(BACKEND_BASE_URL_STORAGE_KEY);
   return normalizeBackendBaseUrl(storedValue || getBackendBaseUrl());
 };
 
 export const saveBackendBaseUrl = async (baseUrl: string): Promise<string> => {
+  if (cloudBuild()) return "/api";
   const normalizedBaseUrl = checkedBaseUrl(baseUrl);
   await AsyncStorage.setItem(BACKEND_BASE_URL_STORAGE_KEY, normalizedBaseUrl);
   return normalizedBaseUrl;
@@ -499,13 +503,14 @@ export const fetchSystemReadiness = async (baseUrl?: string): Promise<SystemRead
 
 const requestSharedRoster = async <Result>(
   action: "preview" | "refresh",
-  baseUrl?: string
+  baseUrl?: string, confirmed = false
 ): Promise<Result> => {
   const url = await requestBaseUrl(baseUrl);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 65_000);
   try {
-    const response = await fetch(`${url}/rosters/shared/${action}`, {
+    const confirmQuery = cloudBuild() && confirmed && action === "refresh" ? "?confirmed=true" : "";
+    const response = await fetch(`${url}/rosters/shared/${action}${confirmQuery}`, {
       method: "POST",
       signal: controller.signal,
     });
@@ -540,8 +545,8 @@ const requestSharedRoster = async <Result>(
 export const previewSharedRoster = (baseUrl?: string) =>
   requestSharedRoster<SharedRosterPreview>("preview", baseUrl);
 
-export const refreshSharedRoster = (baseUrl?: string) =>
-  requestSharedRoster<SharedRosterRefresh>("refresh", baseUrl);
+export const refreshSharedRoster = (baseUrl?: string, confirmed = false) =>
+  requestSharedRoster<SharedRosterRefresh>("refresh", baseUrl, confirmed);
 
 export const importRosterPdf = async (
   uploadFile: RosterUploadFile,

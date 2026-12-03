@@ -1,6 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "@react-navigation/native";
 import { DutyImport } from "@/components/DutyImport";
+import {cloudBuild} from "@/services/hostedSession";
+import {SignOutButton} from "@/components/HostedGate";
 import Colors from "@/constants/Colors";
 import {
   AlertCircle,
@@ -398,6 +400,7 @@ export default function SettingsScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
+              editable={!cloudBuild()}
               onChangeText={handleApiUrlChange}
               placeholder={isRenderBuild() ? "https://pi.example.ts.net/api" : "http://127.0.0.1:8010"}
               placeholderTextColor={Colors.light.secondary}
@@ -405,6 +408,7 @@ export default function SettingsScreen() {
               style={styles.input}
               value={apiUrl}
             />
+            {cloudBuild() && <SignOutButton/>}
           </View>
 
           <TouchableOpacity
