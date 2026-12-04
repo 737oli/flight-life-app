@@ -41,7 +41,9 @@ Keep the Mac awake on trusted Wi-Fi. Open the printed **controller** URL on the 
 3. Use the controller's step button. Wait up to 65 seconds per update. Stand/TOBT should show a red `+10'` next to the previous and new TOBT. Aircraft swap should produce one two-field popup. For CTOT, acknowledge each popup before moving on: first assignment has no delta, then expect red `+10'` and green `-15'` alongside the previous and new UTC times. An outage followed by unchanged recovery should produce no popup. For two successive stand changes, leave the first popup visible, apply the second change, allow another polling cycle, then acknowledge the first popup.
 4. **Got it** should leave you in place; **View flight** should open ZZ9001. Repeat with a fresh run. Stop the launcher with Control-C.
 
-Only the provider and roster inputs are fictional; the operations endpoint, monitor and popup are the app's normal code. The launcher uses a temporary SQLite database, disables external provider requests and serves a dedicated same-origin test build. No login, real briefing, API key, production database or hosting change is needed.
+Each preset also includes the same two-day pairing: ZZ9001 from AMS to TST with a hotel layover, then a pickup and ZZ9002/ZZ9003 back to AMS via SYN. The AMS-ending duty is available for read-only decision testing. Simulator training and off days follow. Open each leg for its fictional briefed crew, including a different first officer on ZZ9003. Only ZZ9001 receives simulated live operations updates.
+
+Only the provider and roster inputs are fictional; the operations and crew endpoints, monitor and popup are the app's normal code. The launcher uses a temporary SQLite database, disables external provider requests and serves a dedicated same-origin test build. No login, real briefing, API key, production database or hosting change is needed.
 
 ## Rehearse without deploying
 
