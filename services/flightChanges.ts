@@ -6,6 +6,17 @@ type Values = Partial<Record<Field, string>>;
 type Checked = { key: string; id: number; date: string; day: string; expires: number; number: string; route: string; seen: Values };
 export type Notice = {record: Checked; changes: {field: Field; before?: string; after: string}[]};
 
+export function formatFlightTimingDelta(before: string | undefined, after: string) {
+  if (!before) return null;
+  // Compare the displayed UTC minutes, not seconds that the popup does not show.
+  const delta = Math.floor(Date.parse(after) / 60000) - Math.floor(Date.parse(before) / 60000);
+  if (!Number.isFinite(delta) || delta === 0) return null;
+  const minutes = Math.abs(delta);
+  const duration = minutes < 60 ? `${minutes}'` :
+    `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  return { text: (delta < 0 ? "−" : "+") + duration, direction: delta < 0 ? "earlier" : "later" } as const;
+}
+
 function normalized(value: string | null | undefined, time: boolean) {
   if (!value?.trim()) return undefined;
   if (!time) return value.toUpperCase().replace(/[\s-]/g, "") || undefined;

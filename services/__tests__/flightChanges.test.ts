@@ -1,7 +1,18 @@
-import { FlightChanges } from "../flightChanges";
+import { FlightChanges, formatFlightTimingDelta } from "../flightChanges";
 import type { FlightOperationsResponse } from "../backendApi";
 
 const now = Date.parse("2030-01-02T11:00Z");
+it.each([
+  ["2030-01-02T12:00Z", "2030-01-02T12:59Z", { text: "+59'", direction: "later" }],
+  ["2030-01-02T12:00Z", "2030-01-02T11:00Z", { text: "−01:00", direction: "earlier" }],
+  ["2030-01-02T23:55Z", "2030-01-03T02:20Z", { text: "+02:25", direction: "later" }],
+  ["2030-01-02T12:15Z", "2030-01-02T13:05+01:00", { text: "−10'", direction: "earlier" }],
+  [undefined, "2030-01-02T12:15Z", null],
+  ["2030-01-02T12:15:05Z", "2030-01-02T12:15:55Z", null],
+])("formats a timing revision from %s to %s", (before, after, expected) => {
+  expect(formatFlightTimingDelta(before, after)).toEqual(expected);
+});
+
 function ops(id: number, live: object, status = "ok") {
   return { flight_leg_id: id, eligibility: "eligible", status,
     scheduled: { flight_number: "ZZ901", departure_date: "2030-01-02", departure_at: "2030-01-02T12:00Z",

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { acknowledge, currentNotice, monitorTick, subscribeChanges } from "@/services/flightChangeMonitor";
 import { fetchScheduleRange } from "@/services/backendApi";
+import { formatFlightTimingDelta } from "@/services/flightChanges";
 import type { FlightSelection } from "./FlightDetailModal";
 import { SelectedFlightDetail } from "./SelectedFlightDetail";
 import Colors from "@/constants/Colors";
@@ -56,8 +57,17 @@ export function FlightChangeAlerts() {
       <View style={s.overlay}><View style={s.box} accessibilityViewIsModal>
         <Text accessibilityRole="header" style={s.title}>Changes to {notice.record.number}</Text>
         <Text style={s.meta}>{notice.record.route} · {notice.record.date}</Text>
-        {notice.changes.map(c => <View key={c.field} style={s.row}><Text style={s.label}>{c.field}</Text>
-          <Text>{c.before ? display(c.before, notice.record.date) + " → " : "Newly assigned "}{display(c.after, notice.record.date)}</Text></View>)}
+        {notice.changes.map(c => {
+          const delta = c.field === "TOBT" || c.field === "CTOT" ? formatFlightTimingDelta(c.before, c.after) : null;
+          const revision = (c.before ? display(c.before, notice.record.date) + " → " : "Newly assigned ") +
+            display(c.after, notice.record.date);
+          return <View key={c.field} style={s.row}>
+            <Text style={s.label}>{c.field}</Text>
+            <Text accessibilityLabel={delta ? `${revision}, ${delta.text.slice(1).replace("'", " minutes")} ${delta.direction}` : undefined}>
+              {revision}{delta && <Text style={[s.delta, s[delta.direction]]}>{` (${delta.text})`}</Text>}
+            </Text>
+          </View>;
+        })}
         {error && <Text>Flight detail unavailable. Try again.</Text>}
         <View style={s.actions}>
           <Pressable accessibilityRole="button" disabled={loading} onPress={viewFlight} style={s.button}><Text style={s.link}>{loading ? "Opening…" : "View flight"}</Text></Pressable>
@@ -71,6 +81,7 @@ const s = StyleSheet.create({
   overlay:{flex:1,justifyContent:"center",alignItems:"center",padding:20,backgroundColor:"rgba(0,0,0,.4)"},
   box:{width:"100%",maxWidth:400,backgroundColor:"white",padding:20,borderRadius:8,gap:10},
   title:{fontSize:21,fontWeight:"700"}, meta:{color:"#56616a"}, row:{borderTopWidth:1,borderColor:"#ddd",paddingTop:8,gap:3},
+  delta:{fontWeight:"700"}, earlier:{color:"#166534"}, later:{color:"#b91c1c"},
   label:{fontWeight:"600"}, actions:{flexDirection:"row",justifyContent:"flex-end",gap:8},button:{padding:12,borderRadius:6},
   primary:{backgroundColor:Colors.light.tint},link:{color:Colors.light.tint,fontWeight:"600"},white:{color:"white",fontWeight:"600"}
 });
