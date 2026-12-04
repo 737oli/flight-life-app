@@ -15,7 +15,7 @@ The app has a working private single-user baseline:
 
 ## Active Milestone
 
-The [local iPhone scenario lab](docs/product/local-development-and-release.md#flight-life-test-interactive-iphone-scenarios) can now rehearse foreground alerts with a Mac controller, a temporary roster and five fictional provider scenarios on trusted Wi-Fi. Synthetic rehearsals do not count as a real operational field check.
+The [local iPhone scenario lab](docs/product/local-development-and-release.md#flight-life-test-interactive-iphone-scenarios) can rehearse foreground alerts with a Mac controller, a 31-day fictional roster and five fictional provider scenarios on trusted Wi-Fi. Synthetic rehearsals do not count as a real operational field check.
 
 On `develop`, opening an eligible flight from Home or Calendar starts foreground change monitoring on that device. A popup groups changes to departure stand, registration, type, TOBT and CTOT. Synthetic mobile-web checks passed for acknowledgment from Settings and opening the matching flight. Real iPhone observation awaits an explicit release; no observed change is not a pass.
 
