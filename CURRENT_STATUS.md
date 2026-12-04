@@ -1,6 +1,6 @@
 # Current Status: Flight Life App
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 ## Current State
 
@@ -14,6 +14,8 @@ The app has a working private single-user baseline:
 - Home includes the [AMS departure and turnaround brief](docs/product/api-contracts.md#ams-departure-and-turnaround), stand-based transport chips, and a popup-only countdown. Validate live target availability and the inbound on-block observation during an actual AMS turn.
 
 ## Active Milestone
+
+On `develop`, Home and Calendar flight detail now read briefed crew by leg from Flight Desk, independently of live operations. Synthetic local checks cover both entry points. After an authorized release, compare two different leg assignments with one uploaded sheet on iPhone, without a roster reimport. Record the outcome only, not names or screenshots.
 
 [Local development and deliberate releases](docs/product/local-development-and-release.md): daily work is on `develop` in both repos; Render stays on `main`. The [first live iPhone field check](docs/product/first-live-field-check.md) is pending owner observation, not covered by synthetic acceptance.
 

@@ -1,9 +1,11 @@
+import { briefFor, FlightDetailModal, type OperationState } from "@/components/FlightDetailModal";
 import { currentRosterRange } from "@/services/decisionSchedule";
 import { flightMovementLabel, formatRosterInstant, rosterCoverageLabel, rosterSourceNotice } from "@/services/rosterPresentation";
 import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
 import Colors from "@/constants/Colors";
 import {
   fetchNextSevenDaysSchedule,
+  fetchFlightOperations,
   fetchScheduleRange,
   fetchStayVsHomeDecision,
   ScheduleDay,
@@ -400,6 +402,13 @@ function DayDetailModal({
   onClose: () => void;
   visible: boolean;
 }) {
+  const [leg, setLeg] = useState<ScheduleFlight | null>(null);
+  if (day && leg && visible) {
+    return <CalendarFlightDetail key={leg.flight_leg_id} day={day} flight={leg} onClose={() => setLeg(null)} />;
+  }
+  const openLeg = (flight: ScheduleFlight) => <TouchableOpacity key={flight.sequence}
+    accessibilityRole="button" accessibilityLabel={`Open ${flight.flight_number} flight details`}
+    onPress={() => setLeg(flight)}><FlightLine flight={flight} rosterDate={day?.date} /></TouchableOpacity>;
   if (!day) {
     return (
       <Modal animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet" visible={visible}>
@@ -443,14 +452,14 @@ function DayDetailModal({
                     .filter(Boolean).join(" · ")} />
               )}
               {day.flights.filter((flight) => duty.flight_sequences.includes(flight.sequence))
-                .map((flight) => <FlightLine key={flight.sequence} flight={flight} rosterDate={day.date} />)}
+                .map(openLeg)}
             </View>
           ))}
 
           {!day.duties?.length && day.flights.length > 0 && (
             <View style={styles.detailSection}>
               <Text style={styles.detailSectionTitle}>Flights</Text>
-              {day.flights.map((flight) => <FlightLine key={flight.sequence} flight={flight} />)}
+              {day.flights.map(openLeg)}
             </View>
           )}
 
@@ -509,6 +518,27 @@ function DayDetailModal({
       </SafeAreaView>
     </Modal>
   );
+}
+
+function CalendarFlightDetail({day, flight, onClose}: {day: ScheduleDay; flight: ScheduleFlight; onClose: () => void}) {
+  const [revision, refresh] = useState(0);
+  const [states, setStates] = useState<Record<number, OperationState>>({});
+  useEffect(() => {
+    let active = true;
+    for (const id of new Set([flight.flight_leg_id, flight.turnaround?.inbound_id, flight.turnaround?.outbound_id])) {
+      if (!id) continue;
+      setStates(s => ({ ...s, [id]: { data: s[id]?.data ?? null, loading: true, error: null } }));
+      void fetchFlightOperations(id).then(data => {
+        if (active) setStates(s => ({ ...s, [id]: { data, loading: false, error: null } }));
+      }, () => {
+        if (active) setStates(s => ({ ...s, [id]: { data: null, loading: false, error: "Operations unavailable" } }));
+      });
+    }
+    return () => { active = false; };
+  }, [flight, revision]);
+  return <FlightDetailModal visible selection={{ day, flight }} canLoadOperations onClose={onClose}
+    brief={briefFor(day, flight, states, {}, false)} operationState={states[flight.flight_leg_id ?? -1]}
+    onRefresh={() => refresh(n => n + 1)} />;
 }
 
 function DecisionDetailModal({

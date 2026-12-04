@@ -711,6 +711,19 @@ export const fetchScheduleRange = async (
   return (await response.json()) as ScheduleResponse;
 };
 
+export type BriefedCrew = {
+  status: "available" | "unclear" | "not_found" | "unavailable";
+  issued_at_utc: string | null;
+  crew: { role: string; name: string }[];
+};
+
+export async function fetchBriefedCrew(id: number): Promise<BriefedCrew> {
+  const base = await requestBaseUrl();
+  const response = await fetch(`${base}/flights/${id}/briefed-crew`, { cache: "no-store" });
+  if (!response.ok) throw new Error("Flight Desk unavailable");
+  return response.json();
+}
+
 export const fetchFlightOperations = async (
   flightLegId: number,
   baseUrl?: string

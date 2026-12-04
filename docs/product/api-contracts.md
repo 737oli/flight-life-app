@@ -42,6 +42,9 @@ On Render, `/api` is a same-origin rewrite. Hosted-only auth endpoints: POST `/a
 | `/decisions/stay-vs-home/{decision_date}/override` | `PUT` | decision service | Decisions, decision panes | Saves manual choice for the current decision. Roster material changes can mark it needs review. |
 | `/decisions/stay-vs-home/{decision_date}/advisor` | `POST` | AI advisor/context services | AI advisor panel inside decision panes | On demand only. GPT interprets compact backend-owned facts and cannot override the deterministic result. |
 | `/operations/flights/{flight_leg_id}` | `GET` | operations service | Home operations chips, flight detail panel | Uses schedule `flight_leg_id`. Returns scheduled baseline plus live annotations inside the 90-minute window. |
+| `/flights/{flight_leg_id}/briefed-crew` | `GET` | Flight Desk day comparison | Home and Calendar flight popup | On-demand briefed assignment, independent of live ops. Hosted owner session required; no-store. |
+
+Briefed crew returns `status` (available, not_found, unclear, unavailable), nullable `issued_at_utc`, and ordered `crew` entries with only `role` and `name`. Unavailable is distinct from a successful lookup without a briefing. Unknown/inactive leg IDs return 404. UTC operating date, normalized number, route and movement must agree. Repeated matches require UTC departure time; conflicting latest assignments are withheld. Crew are never included in the schedule, advisor, operations snapshots or offline cache.
 
 ## Shared roster
 
