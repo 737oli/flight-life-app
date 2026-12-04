@@ -1,11 +1,10 @@
-import { briefFor, FlightDetailModal, type OperationState } from "@/components/FlightDetailModal";
+import { SelectedFlightDetail as CalendarFlightDetail } from "@/components/SelectedFlightDetail";
 import { currentRosterRange } from "@/services/decisionSchedule";
 import { flightMovementLabel, formatRosterInstant, rosterCoverageLabel, rosterSourceNotice } from "@/services/rosterPresentation";
 import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
 import Colors from "@/constants/Colors";
 import {
   fetchNextSevenDaysSchedule,
-  fetchFlightOperations,
   fetchScheduleRange,
   fetchStayVsHomeDecision,
   ScheduleDay,
@@ -520,26 +519,6 @@ function DayDetailModal({
   );
 }
 
-function CalendarFlightDetail({day, flight, onClose}: {day: ScheduleDay; flight: ScheduleFlight; onClose: () => void}) {
-  const [revision, refresh] = useState(0);
-  const [states, setStates] = useState<Record<number, OperationState>>({});
-  useEffect(() => {
-    let active = true;
-    for (const id of new Set([flight.flight_leg_id, flight.turnaround?.inbound_id, flight.turnaround?.outbound_id])) {
-      if (!id) continue;
-      setStates(s => ({ ...s, [id]: { data: s[id]?.data ?? null, loading: true, error: null } }));
-      void fetchFlightOperations(id).then(data => {
-        if (active) setStates(s => ({ ...s, [id]: { data, loading: false, error: null } }));
-      }, () => {
-        if (active) setStates(s => ({ ...s, [id]: { data: null, loading: false, error: "Operations unavailable" } }));
-      });
-    }
-    return () => { active = false; };
-  }, [flight, revision]);
-  return <FlightDetailModal visible selection={{ day, flight }} canLoadOperations onClose={onClose}
-    brief={briefFor(day, flight, states, {}, false)} operationState={states[flight.flight_leg_id ?? -1]}
-    onRefresh={() => refresh(n => n + 1)} />;
-}
 
 function DecisionDetailModal({
   onClose,

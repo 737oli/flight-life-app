@@ -15,6 +15,8 @@ The app has a working private single-user baseline:
 
 ## Active Milestone
 
+On `develop`, opening an eligible flight from Home or Calendar starts foreground change monitoring on that device. A popup groups changes to departure stand, registration, type, TOBT and CTOT. Synthetic mobile-web checks passed for acknowledgment from Settings and opening the matching flight. Real iPhone observation awaits an explicit release; no observed change is not a pass.
+
 On `develop`, Home and Calendar flight detail now read briefed crew by leg from Flight Desk, independently of live operations. Synthetic local checks cover both entry points. After an authorized release, compare two different leg assignments with one uploaded sheet on iPhone, without a roster reimport. Record the outcome only, not names or screenshots.
 
 [Local development and deliberate releases](docs/product/local-development-and-release.md): daily work is on `develop` in both repos; Render stays on `main`. The [first live iPhone field check](docs/product/first-live-field-check.md) is pending owner observation, not covered by synthetic acceptance.

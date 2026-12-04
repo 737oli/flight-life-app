@@ -1,11 +1,11 @@
 import { briefFor, DetailRow, FlightDetailModal, formatOpsTime, formatShortDate, type FlightSelection, type OperationState } from "@/components/FlightDetailModal";
 import { styles } from "@/components/flightDashboardStyles";
+import { readOperations } from "@/services/flightChangeMonitor";
 import Colors from "@/constants/Colors";
 import { AiAdvisorPanel } from "@/components/AiAdvisorPanel";
 import { TurnaroundReference } from "@/components/AmsTurnaround";
 import { aircraftChip, standChip } from "@/services/turnaroundPresentation";
 import {
-  fetchFlightOperations,
   fetchNextSevenDaysSchedule,
   fetchStayVsHomeDecision,
   ScheduleDay,
@@ -245,7 +245,7 @@ export default function TodayScreen() {
       }));
 
       try {
-        const operations = await fetchFlightOperations(flightLegId);
+        const operations = await readOperations(flightLegId, !force);
         if (requestId !== latestLoad.current) return;
         const snapshot = await saveOperationSnapshot(operations).catch(() => null);
         if (requestId !== latestLoad.current) return;
@@ -322,7 +322,7 @@ export default function TodayScreen() {
     (day: ScheduleDay, flight: ScheduleFlight, focusTurnaround = false) => {
       setSelectedFlight({ day, flight, focusTurnaround });
       if (source === "backend") {
-        loadOperations(flight.flight_leg_id);
+        loadOperations(flight.flight_leg_id, true);
       }
     },
     [loadOperations, source]

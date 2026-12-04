@@ -29,6 +29,7 @@ Codex should implement only one issue at a time unless explicitly told otherwise
 | Hosted C | Switch to real database, configure providers and manually import Flight desk roster | cutover | deployment | Real database selected; owner configuration and first import | Hosted B |
 | Field 1 | [Verify one real roster and AMS turn on the installed iPhone PWA](first-live-field-check.md) | acceptance | mobile | Awaiting owner observation | Correct published duty and an eligible AMS turn |
 | Briefed crew | Compare two leg assignments after a single Flight Desk briefing upload | acceptance | mobile | Implemented on develop; synthetic check passed, iPhone check pending | Explicit release and a real briefing |
+| Flight changes | Verify a foreground change popup against the operational source | acceptance | mobile | Passed synthetic Home and Calendar checks; real change not observed | Explicit release and an eligible checked flight |
 
 ## Current Milestone
 

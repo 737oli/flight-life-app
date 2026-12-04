@@ -1,4 +1,5 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { watchDetail } from "@/services/flightChangeMonitor";
 import { ActivityIndicator, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Activity, CheckCircle, Clock, MapPin, Navigation, ParkingCircle, Plane, RefreshCw, X, Zap } from "lucide-react-native";
@@ -48,6 +49,10 @@ export function FlightDetailModal({
   const flight = selection?.flight ?? null;
   const day = selection?.day ?? null;
   const operations = operationState?.data ?? null;
+  useEffect(() => {
+    if (visible && canLoadOperations && flight?.flight_leg_id && day)
+      return watchDetail(flight.flight_leg_id, day.date);
+  }, [visible, canLoadOperations, flight?.flight_leg_id, day]);
   const annotation = getOperationAnnotation(operations, operationSnapshot ?? null);
   const scroll = useRef<ScrollView>(null);
   const initialScroll = useRef(Boolean(selection?.focusTurnaround));

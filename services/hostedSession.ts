@@ -1,3 +1,5 @@
+import { resetHostedFlightChanges } from "./flightChangeReset";
+
 export const cloudBuild = () => process.env.EXPO_PUBLIC_FLIGHT_LIFE_CLOUD === "true";
 
 export const SESSION_KEY = "flightLife.hosted.identity.v1";
@@ -32,6 +34,7 @@ function previous(): Identity | null {
   } catch { return null; }
 }
 function lock() {
+  resetHostedFlightChanges();
   ++version;
   publish({mode: "locked"});
   localStorage.removeItem(CACHE);
@@ -92,7 +95,7 @@ export async function checkSession() {
     const id = await result.json();
     if (attempt !== version) return;
     if (!valid(id)) { lock(); return; }
-    if (!matches(id, previous())) clearHostedCache();
+    if (!matches(id, previous())) { clearHostedCache(); resetHostedFlightChanges(); }
     localStorage.setItem(SESSION_KEY, JSON.stringify(id));
     publish({mode: "online", identity: id});
   } catch {

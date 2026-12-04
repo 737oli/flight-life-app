@@ -44,6 +44,7 @@ import {
   updatePreferences,
 } from "@/services/backendApi";
 import { clearOperationSnapshots } from "@/services/operationsSnapshotCache";
+import { clearFlightChanges } from "@/services/flightChangeMonitor";
 import {
   buildSystemReadinessModel,
   ProviderReadinessModel,
@@ -265,6 +266,7 @@ export default function SettingsScreen() {
       await Promise.all([
         clearScheduleCache(),
         clearOperationSnapshots(),
+        clearFlightChanges(),
         AsyncStorage.removeItem(IMPORT_TIMESTAMP_MODE_STORAGE_KEY),
       ]);
       setLocalDataClearConfirming(false);
