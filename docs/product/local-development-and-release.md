@@ -26,6 +26,23 @@ Open `http://127.0.0.1:8090` in a fresh browser profile/tab with no saved backen
 
 **Phone over trusted Wi-Fi:** Use the Mac's Wi-Fi IP instead of `127.0.0.1` for both URLs. Bind the backend to that LAN IP and start it with `FLIGHT_LIFE_BROWSER_ORIGINS=http://<mac-ip>:8090`; use `--lan --clear` instead of `--localhost --clear` for Expo. In a separate Safari tab open `http://<mac-ip>:8090` and check that Settings points to `http://<mac-ip>:8010`. Do not expose this unauthenticated backend on public Wi-Fi or the internet. This does not reconfigure the installed Render PWA.
 
+## Flight Life Test: interactive iPhone scenarios
+
+On the Mac, with the backend venv and frontend dependencies installed, run this from the workspace:
+
+```sh
+bash flight-life-app-server/scripts/start-scenario-lab.sh
+```
+
+Keep the Mac awake on trusted Wi-Fi. Open the printed **controller** URL on the Mac and the separate **iPhone** URL in Safari on the same network. Use Safari's Add to Home Screen and name it **Flight Life Test** if desired. This local HTTP rehearsal does not provide production offline/service-worker behavior. Do not use the installed Render app, a public tunnel or port forwarding. If Wi-Fi uses another interface, pass its private IPv4 address to the launcher. Pass `127.0.0.1` for Mac-only testing or set `LAB_PORT` to change port 8093.
+
+1. Select a preset and **Start / restart**. Reload the test app to clear the previous run's device baseline. Each run puts fictional ZZ9001 about 45 minutes from departure, including on weekends.
+2. Open the flight from Home or Calendar and wait for B24. Close the detail and open Settings. Keep the app in the foreground.
+3. Use the controller's step button. Wait up to 65 seconds per update. Stand/TOBT and aircraft swap should each produce one two-field popup. First CTOT should show a new assignment. An outage followed by unchanged recovery should produce no popup. For two successive stand changes, leave the first popup visible, apply the second change, allow another polling cycle, then acknowledge the first popup.
+4. **Got it** should leave you in place; **View flight** should open ZZ9001. Repeat with a fresh run. Stop the launcher with Control-C.
+
+Only the provider and roster inputs are fictional; the operations endpoint, monitor and popup are the app's normal code. The launcher uses a temporary SQLite database, disables external provider requests and serves a dedicated same-origin test build. No login, real briefing, API key, production database or hosting change is needed.
+
 ## Rehearse without deploying
 
 1. In each repo run `git fetch origin`, `git status -sb`, `git rev-parse origin/main origin/develop`, `git log --oneline origin/main..origin/develop`, and `git diff --stat origin/main...origin/develop`. Record the two candidate SHAs and each service's **live deploy ID and commit** in Render. Test clean checkouts at those candidate SHAs; re-test if the candidate changes.

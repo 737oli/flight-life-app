@@ -406,6 +406,7 @@ export const normalizeBackendBaseUrl = (baseUrl: string): string =>
 export const isRenderBuild = () => process.env.EXPO_PUBLIC_FLIGHT_LIFE_HOSTING === "render";
 
 function checkedBaseUrl(value: string) {
+  if (process.env.EXPO_PUBLIC_FLIGHT_LIFE_LAB === "true") return "/api";
   if (cloudBuild()) return "/api";
   const base = normalizeBackendBaseUrl(value);
   if (isRenderBuild()) {
@@ -422,12 +423,12 @@ function checkedBaseUrl(value: string) {
 }
 
 export const getBackendBaseUrl = (): string =>
-  cloudBuild() ? "/api" : isRenderBuild() ? "" : normalizeBackendBaseUrl(
+  cloudBuild() || process.env.EXPO_PUBLIC_FLIGHT_LIFE_LAB === "true" ? "/api" : isRenderBuild() ? "" : normalizeBackendBaseUrl(
     process.env.EXPO_PUBLIC_FLIGHT_LIFE_API_URL ?? DEFAULT_BACKEND_BASE_URL
   );
 
 export const getConfiguredBackendBaseUrl = async (): Promise<string> => {
-  if (cloudBuild()) return "/api";
+  if (cloudBuild() || process.env.EXPO_PUBLIC_FLIGHT_LIFE_LAB === "true") return "/api";
   const storedValue = await AsyncStorage.getItem(BACKEND_BASE_URL_STORAGE_KEY);
   return normalizeBackendBaseUrl(storedValue || getBackendBaseUrl());
 };

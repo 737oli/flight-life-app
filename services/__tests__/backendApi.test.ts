@@ -36,6 +36,16 @@ describe("backendApi", () => {
     expect(normalizeBackendBaseUrl(" http://127.0.0.1:8010/// ")).toBe("http://127.0.0.1:8010");
   });
 
+  it("pins scenario lab requests to its own origin even with an explicit URL override", async () => {
+    process.env.EXPO_PUBLIC_FLIGHT_LIFE_LAB = "true";
+    try {
+      expect(getBackendBaseUrl()).toBe("/api");
+      mockFetch.mockResolvedValueOnce(jsonResponse({status: "ok"}));
+      await fetchBackendHealth("https://unrelated.example/api");
+      expect(mockFetch).toHaveBeenCalledWith("/api/health", expect.anything());
+    } finally { delete process.env.EXPO_PUBLIC_FLIGHT_LIFE_LAB; }
+  });
+
   it("makes no hosted roster requests until a private HTTPS API is configured", async () => {
     process.env.EXPO_PUBLIC_FLIGHT_LIFE_HOSTING = "render";
     try {
