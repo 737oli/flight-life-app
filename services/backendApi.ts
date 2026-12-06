@@ -185,7 +185,55 @@ export type ScheduleDay = {
   }[];
   pickups?: { at_utc: string }[];
   hotel_stays?: { hotel_ref: string; station: string }[];
+  layover?: LayoverPreview;
+  layover_pickups?: (LayoverPreview & { duty_sequence: number | null; arrival_day: string })[];
   warnings: string[];
+};
+
+export type LayoverPreview = {
+  station: string;
+  hotel_ref: string;
+  hotel_name: string | null;
+  hotel_phone?: string | null;
+  pickup_at: string | null;
+  report_at?: string | null;
+  off_duty_at?: string | null;
+  timezone: string;
+};
+
+type LayoverTaxi = {
+  minutes: number; eta_at: string | null; depart_at?: string; fetched_at?: string;
+  source?: string; point_confidence?: "crew_point" | "terminal_area";
+};
+export type LayoverWeather = {
+  temperature_c: number | null; weather_code: number | null; wind_gusts_kmh: number | null;
+  fetched_at?: string; source?: string;
+};
+export type LayoverDetail = LayoverPreview & {
+  report_at: string | null;
+  plan_source?: "local_roster" | "duty_plan";
+  off_duty_at: string | null;
+  hotel_location: { map_id: string | null; address: string; latitude: number; longitude: number } | null;
+  location_confidence?: "verified" | null;
+  to_hotel: LayoverTaxi | null;
+  to_airport: LayoverTaxi | null;
+  return_warning?: { status: "tight" | "at_or_after_report"; margin_minutes: number; buffer_minutes: number } | null;
+  weather: { arrival?: LayoverWeather; pickup?: LayoverWeather };
+  daggeld: { currency: string; sundries: string; sundries_percent: number; stay_minutes: number; effective_from: string; source?: "demo" } | null;
+};
+
+export type LayoverPoint = { latitude: number; longitude: number };
+export type LayoverStation = {
+  timezone: string;
+  report_buffer_minutes: number;
+  terminal_area: LayoverPoint | null;
+  arrival_pickup: LayoverPoint | null;
+  departure_dropoff: LayoverPoint | null;
+  hotels: (LayoverPoint & { name: string; address: string; aliases: string[] })[];
+};
+export type DaggeldPreview = {
+  effective_from: string; station_count: number; warnings: string[];
+  fingerprint: string; previous_fingerprint: string | null; action: "add" | "replace" | "unchanged";
 };
 
 export type LastImportMetadata = {
@@ -241,6 +289,8 @@ export type ScheduleResponse = {
 
 export type NextSevenDaysSchedule = ScheduleResponse;
 
+export type RosterCycleWeeks = Record<string, number>;
+
 export type OperationsScheduledFlight = {
   flight_number: string;
   dep_airport: string;
@@ -274,6 +324,9 @@ export type OperationsLiveData = {
   ctot: string | null;
   tsat: string | null;
   previous_flight_arrival: string | null;
+  previous_flight_number?: string | null;
+  previous_flight_estimated_on_blocks?: string | null;
+  previous_flight_scheduled_arrival?: string | null;
   aircraft_registration: string | null;
   aircraft_type: string | null;
   status: string | null;
@@ -692,6 +745,17 @@ export const fetchNextSevenDaysSchedule = async (
   return (await response.json()) as NextSevenDaysSchedule;
 };
 
+export const fetchRosterCycleWeeks = async (
+  options: { startDate: string; endDate: string }
+): Promise<RosterCycleWeeks> => {
+  const url = await requestBaseUrl();
+  const params = new URLSearchParams({ start_date: options.startDate, end_date: options.endDate });
+  const response = await fetch(`${url}/schedule/roster-cycle-weeks?${params}`);
+  if (!response.ok) return {};
+  const { weeks } = (await response.json()) as { weeks?: RosterCycleWeeks };
+  return weeks ?? {};
+};
+
 export const fetchScheduleRange = async (
   options: { startDate: string; endDate: string; baseUrl?: string }
 ): Promise<ScheduleResponse> => {
@@ -723,6 +787,49 @@ export async function fetchBriefedCrew(id: number): Promise<BriefedCrew> {
   const response = await fetch(`${base}/flights/${id}/briefed-crew`, { cache: "no-store" });
   if (!response.ok) throw new Error("Flight Desk unavailable");
   return response.json();
+}
+
+export async function fetchLayover(date: string): Promise<LayoverDetail> {
+  const base = await requestBaseUrl();
+  const response = await fetch(`${base}/layovers/${encodeURIComponent(date)}`, { cache: "no-store" });
+  if (!response.ok) throw new Error("Layover details unavailable");
+  return response.json();
+}
+
+async function layoverSettingsRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const base = await requestBaseUrl();
+  const response = await fetch(`${base}/settings/${path}`, { ...init, cache: "no-store" });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const messages: Record<string, string> = {
+      invalid_daggeld_pdf: "This PDF is not a supported MyKLM rate table.",
+      daggeld_pdf_too_large: "The PDF is larger than 5 MB.",
+      daggeld_preview_changed: "The table has changed. Preview the PDF again.",
+      daggeld_replacement_required: "Confirm the same-date replacement first.",
+      location_changed: "The location changed. Reopen Settings and try again.",
+    };
+    throw new Error(messages[body?.detail as string] ?? (response.status === 422 ? "Check the entered values." : "Layover Settings unavailable."));
+  }
+  return response.json();
+}
+
+export const fetchLayoverStations = () => layoverSettingsRequest<Record<string, LayoverStation>>("layover-locations");
+export const fetchDaggeldTables = () => layoverSettingsRequest<{ effective_dates: string[] }>("daggeld");
+export const saveLayoverStation = (station: string, location: LayoverStation) =>
+  layoverSettingsRequest<LayoverStation>(`layover-locations/${encodeURIComponent(station)}`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(location),
+  });
+
+export function uploadDaggeldTable(file: RosterUploadFile, confirm?: DaggeldPreview) {
+  const body = new FormData();
+  if (file.file) body.append("file", file.file, file.name);
+  else body.append("file", { uri: file.uri, name: file.name, type: file.mimeType ?? "application/pdf" } as unknown as Blob);
+  if (confirm) {
+    body.append("fingerprint", confirm.fingerprint);
+    if (confirm.previous_fingerprint) body.append("previous_fingerprint", confirm.previous_fingerprint);
+    if (confirm.action === "replace") body.append("replace", "true");
+  }
+  return layoverSettingsRequest<DaggeldPreview>(`daggeld/${confirm ? "confirm" : "preview"}`, { method: "POST", body });
 }
 
 export const fetchFlightOperations = async (

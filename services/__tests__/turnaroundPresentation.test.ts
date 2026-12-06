@@ -1,4 +1,4 @@
-import { aircraftChip, countdownText, selectBrief, standChip, timingLabel } from "../turnaroundPresentation";
+import { countdownText, selectBrief, standChip, timingLabel } from "../turnaroundPresentation";
 import type { AmsTurnaround } from "../backendApi";
 import type { OperationAnnotation } from "../operationsSnapshotCache";
 
@@ -7,8 +7,6 @@ test("chips name the action only when the backend classified a stand", () => {
   expect(standChip("B24", "walk")).toBe("Walk B24");
   expect(standChip("E02", null)).toBe("Stand E02");
   expect(standChip(null, null)).toBeNull();
-  expect(aircraftChip("PH-TEST", "E90", "E90")).toBe("PH-TEST");
-  expect(aircraftChip("PH-TEST", "E75", "E90")).toBe("PH-TEST E75");
 });
 
 test("cached observations stay provisional and never carry into a changed roster pair", () => {
@@ -33,4 +31,13 @@ test("countdown uses the absolute instant, clamps at zero, never invents a zone"
   expect(countdownText("2026-03-08T12:20:00Z", now)).toBe("Leave time passed");
   expect(countdownText("2026-03-08T12:45:00", now)).toBeNull();
   expect(timingLabel("2026-03-08T13:45:00+01:00")).toBe("12:45 UTC");
+});
+
+test("the transport countdown keeps a Go now flag from the leave instant onward", () => {
+  const until = "2026-03-08T12:27:28Z";
+  const leave = Date.parse(until);
+  expect(countdownText(until, leave - 1, "transport")).toBe("0m 01s left");
+  expect(countdownText(until, leave, "transport")).toBe("Go now");
+  expect(countdownText(until, leave + 120_000, "transport")).toBe("Go now");
+  expect(countdownText("2026-03-08T12:27:28", leave, "transport")).toBeNull();
 });

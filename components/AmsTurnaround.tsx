@@ -20,14 +20,15 @@ export function TurnaroundReference({ brief, onPress }: { brief: AmsTurnaround; 
   </TouchableOpacity>;
 }
 
-function Countdown({ until }: { until: string | null }) {
+export function DepartureCountdown({ until, mode = "bmc" }: { until: string | null; mode?: "bmc" | "transport" }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
+    if (countdownText(until, Date.now()) === null) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
-  const value = countdownText(until, now);
-  return value ? <Text style={styles.counter}>{value}</Text> : null;
+  }, [until]);
+  const value = countdownText(until, now, mode);
+  return value ? <Text style={[styles.counter, mode === "transport" && styles.transportCounter, value === "Go now" && styles.goNow]}>{value}</Text> : null;
 }
 
 export function TurnaroundDetails({ brief }: { brief: AmsTurnaround }) {
@@ -40,7 +41,7 @@ export function TurnaroundDetails({ brief }: { brief: AmsTurnaround }) {
     <View style={styles.line}><Text style={styles.muted}>At BMC</Text>
       <Text style={styles.bold}>{timingLabel(brief.at_bmc)}</Text></View>
     <View style={styles.line}><Text style={styles.muted}>If at BMC, leave by</Text>
-      <Countdown until={brief.leave_bmc_at} /><Text style={styles.bold}>{timingLabel(brief.leave_bmc_at)}</Text></View>
+      <DepartureCountdown until={brief.leave_bmc_at} /><Text style={styles.bold}>{timingLabel(brief.leave_bmc_at)}</Text></View>
     {brief.provisional && <Text style={styles.muted}>Provisional · based on {brief.departure_source === "tobt" ? "TOBT" : "scheduled departure"}</Text>}
   </View>;
 }
@@ -56,4 +57,6 @@ const styles = StyleSheet.create({
   line: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" },
   counter: { color: palette.tint, backgroundColor: palette.tint + "14", paddingHorizontal: 6,
     paddingVertical: 2, borderRadius: 4, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  transportCounter: { fontSize: 11, paddingHorizontal: 4 },
+  goNow: { color: "#92400e", backgroundColor: "#fef3c7" },
 });

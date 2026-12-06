@@ -1,0 +1,235 @@
+import { BedDouble, CarFront, ChevronRight, CloudSun, MapPin, Phone, RefreshCw, Wallet, X } from "lucide-react-native";
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Colors from "@/constants/Colors";
+import { fetchLayover, type LayoverDetail, type LayoverPreview, type ScheduleDay } from "@/services/backendApi";
+import { formatDisplayDate } from "@/services/decisionPresentation";
+import { hotelWeatherLabel, layoverClock } from "@/services/layoverPresentation";
+import { styles as dashboard } from "./flightDashboardStyles";
+
+const palette = Colors.light;
+
+function HotelCallTitle({ name, phone }: { name: string; phone: string }) {
+  const title = name.trim();
+  const split = title.search(/\S*$/);
+  const prefix = title.slice(0, split);
+  const lastWord = title.slice(split);
+  const icon = <Phone color={palette.tint} size={dashboard.modalTitle.fontSize} />;
+
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Call hotel: ${name}`}
+      style={styles.hotelCallTitle}
+      onPress={() => { void Linking.openURL(`tel:${phone}`).catch(() => {}); }}>
+      <Text style={dashboard.modalTitle}>
+        {prefix}
+        {Platform.OS === "web" ? (
+          <span style={{ whiteSpace: "nowrap" }}>
+            {lastWord}{"\u00a0"}
+            <span aria-hidden style={{ display: "inline-flex", verticalAlign: "middle" }}>{icon}</span>
+          </span>
+        ) : <Text>{lastWord}{"\u00a0"}{icon}</Text>}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function LayoverPickup({ plan }: { plan: LayoverPreview }) {
+  const pickup = layoverClock(plan.pickup_at, plan.timezone, true);
+  if (!pickup) return null;
+  return <View style={[styles.line, styles.pickupReminder]}>
+    <CarFront color={palette.tint} size={16} />
+    <Text style={styles.strong}>Hotel pickup {pickup}{plan.timezone === "UTC" ? "" : " local"}</Text>
+  </View>;
+}
+
+export function LayoverReference({ plan, onPress }: { plan: LayoverPreview; onPress: () => void }) {
+  const pickup = layoverClock(plan.pickup_at, plan.timezone, true);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${plan.station} layover`}
+      style={styles.reference} onPress={onPress}>
+      <BedDouble color={palette.tint} size={19} />
+      <View style={styles.grow}>
+        <Text style={styles.eyebrow}>Overnight · {plan.station}</Text>
+        <Text style={styles.strong}>{plan.hotel_name ?? `Hotel ${plan.hotel_ref}`}</Text>
+        {pickup && <Text style={styles.muted}>Pickup {pickup}{plan.timezone === "UTC" ? "" : " local"}</Text>}
+      </View>
+      <ChevronRight color={palette.tint} size={17} />
+    </Pressable>
+  );
+}
+
+export function LayoverModal({ day, onClose }: { day: ScheduleDay; onClose: () => void }) {
+  const [detail, setDetail] = useState<LayoverDetail | null>(null);
+  const [error, setError] = useState(false);
+  const [revision, retry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    fetchLayover(day.date).then(result => { if (active) setDetail(result); })
+      .catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [day.date, revision]);
+
+  const plan = detail ?? day.layover;
+  if (!plan) return null;
+  const { timezone } = plan;
+  const pickup = layoverClock(plan.pickup_at, timezone, true);
+  const arrival = layoverClock(detail?.to_hotel?.eta_at ?? null, timezone, true);
+  const location = detail?.hotel_location;
+  const rates = detail?.daggeld;
+  const address = location?.address ?? null;
+  const phone = plan.hotel_phone?.replace(/[^+\d]/g, "");
+  const hotelName = plan.hotel_name ?? `Hotel ${plan.hotel_ref}`;
+  const reload = () => { setError(false); setDetail(null); retry(n => n + 1); };
+  const mapUrl = location
+    ? `https://maps.apple.com/?ll=${location.latitude},${location.longitude}&q=${encodeURIComponent(plan.hotel_name ?? address ?? plan.station)}`
+    : plan.hotel_name ? `https://maps.apple.com/?q=${encodeURIComponent(`${plan.hotel_name} ${plan.station}`)}` : null;
+  return (
+    <Modal animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet" visible>
+      <SafeAreaView style={dashboard.modalContainer}>
+        <View style={[dashboard.modalHeader, dashboard.flightModalHeader]}>
+          <View style={dashboard.modalTitleGroup}>
+            <Text style={styles.eyebrow}>Overnight · {plan.station}</Text>
+            {phone && /^\+?\d{5,20}$/.test(phone) ? (
+              <HotelCallTitle name={hotelName} phone={phone} />
+            ) : (
+              <Text accessibilityRole="header" style={dashboard.modalTitle}>{hotelName}</Text>
+            )}
+            <Text style={dashboard.modalSubtitle}>{formatDisplayDate(day.date)} · {timezone === "UTC" ? "UTC" : "Hotel local time"}</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close layover details" onPress={onClose} style={styles.button}>
+            <X color={palette.text} size={22} />
+          </Pressable>
+        </View>
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.keyTimes}>
+            <View style={styles.grow}><Text style={styles.muted}>Hotel arrival</Text><Text style={styles.keyTime}>{arrival ?? "—"}</Text></View>
+            <View style={[styles.grow, styles.divided]}><Text style={styles.muted}>Hotel pickup</Text><Text style={styles.pickupTime}>{pickup ?? "—"}</Text></View>
+          </View>
+
+          {!detail && (error ? (
+            <View style={styles.line}>
+              <Text style={styles.muted}>Layover details unavailable</Text>
+              <Pressable accessibilityRole="button" style={styles.button}
+                onPress={reload}><Text style={styles.link}>Retry</Text></Pressable>
+            </View>
+          ) : <ActivityIndicator accessibilityLabel="Loading layover details" color={palette.tint} />)}
+
+          <View style={styles.section}>
+            <View style={styles.line}>
+              <CarFront color={palette.tint} size={17} />
+              <Text style={styles.heading}>Crew taxi</Text>
+              {(detail?.to_hotel || detail?.to_airport) && <Text style={styles.estimateBadge}>Estimated</Text>}
+              <View style={styles.grow} />
+              {detail && <Pressable accessibilityRole="button" accessibilityLabel="Refresh layover estimates" onPress={reload} style={styles.button}>
+                <RefreshCw color={palette.tint} size={16} />
+              </Pressable>}
+            </View>
+            <TaxiRow title={`${plan.station} → Hotel`} basis="At planned off duty time"
+              taxi={detail?.to_hotel ?? null} loading={!detail && !error} />
+            <TaxiRow title={`Hotel → ${plan.station}`} basis="At roster pickup time"
+              taxi={detail?.to_airport ?? null} loading={!detail && !error} />
+          </View>
+          {detail && (
+            <>
+              {mapUrl && (
+                <View style={styles.section}>
+                  <View style={styles.line}>
+                    <Text style={[styles.muted, styles.grow]}>{address ?? plan.hotel_name}</Text>
+                    <Pressable accessibilityRole="link" style={styles.button} onPress={() => { void Linking.openURL(mapUrl).catch(() => {}); }}>
+                      <MapPin color={palette.tint} size={15} /><Text style={styles.link}>{location ? "Open in Maps" : "Search Maps"}</Text>
+                    </Pressable>
+                  </View>
+                  {location?.map_id === "gdansk-mercure" && (
+                    <View style={styles.map}>
+                      <Image accessibilityLabel="Map showing Gdańsk Airport and the Mercure hotel"
+                        resizeMode="cover" source={require("./gdansk-layover-map.png")} style={styles.mapImage} />
+                      <Text style={styles.credit}>© <Text accessibilityRole="link" onPress={() => { void Linking.openURL("https://www.openstreetmap.org/copyright").catch(() => {}); }}>OpenStreetMap contributors</Text> · OpenFreeMap</Text>
+                    </View>
+                  )}
+                </View>
+              )}
+              <View style={styles.section}>
+                <View style={styles.line}><CloudSun color={palette.tint} size={17} /><Text style={styles.heading}>Hotel weather</Text></View>
+                {detail.weather.arrival || detail.weather.pickup ? (
+                  <View style={styles.line}>
+                    {(["arrival", "pickup"] as const).map(slot => {
+                      const weather = detail.weather[slot];
+                      const condition = weather ? hotelWeatherLabel(weather.weather_code) : null;
+                      return <View style={styles.grow} key={slot}>
+                        <Text style={styles.muted}>{slot === "arrival" ? "Around hotel arrival" : "At pickup"}</Text>
+                        <Text style={styles.strong}>{[
+                          weather?.temperature_c != null ? `${Math.round(weather.temperature_c)}°C` : null, condition,
+                        ].filter(Boolean).join(" · ") || "—"}</Text>
+                        {weather?.wind_gusts_kmh != null && weather.wind_gusts_kmh >= 40 &&
+                          <Text style={styles.muted}>Gusts {Math.round(weather.wind_gusts_kmh)} km/h</Text>}
+                        {weather?.fetched_at && <Text style={styles.muted}>Updated {layoverClock(weather.fetched_at, timezone, true)}</Text>}
+                      </View>;
+                    })}
+                  </View>
+                ) : <Text style={styles.muted}>Forecast unavailable</Text>}
+                {detail.weather.arrival?.source === "open-meteo" || detail.weather.pickup?.source === "open-meteo"
+                  ? <Text style={styles.muted}>Open-Meteo forecast</Text> : null}
+              </View>
+              <View style={styles.section}>
+                <View style={styles.line}>
+                  <Wallet color={palette.tint} size={17} /><Text style={[styles.heading, styles.grow]}>Planned sundries</Text>
+                </View>
+                {rates ? <>
+                  <View style={styles.line}>
+                    <Text style={[styles.muted, styles.grow]}>Sundries · {rates.sundries_percent}% · {Math.floor(rates.stay_minutes / 60)}h {rates.stay_minutes % 60}m on/off blocks</Text>
+                    <Text style={styles.strong}>{rates.sundries} {rates.currency}</Text>
+                  </View>
+                  <Text style={styles.muted}>{rates.source === "demo" ? "Demo rates" : `MyKLM rates from ${rates.effective_from}`} · Meals and total unconfirmed</Text>
+                </> : <Text style={styles.muted}>Sundries estimate unavailable</Text>}
+              </View>
+            </>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+function TaxiRow({ title, basis, taxi, loading }: {
+  title: string; basis: string; taxi: LayoverDetail["to_hotel"]; loading: boolean;
+}) {
+  return (
+    <View style={styles.line}>
+      <View style={styles.grow}>
+        <Text style={styles.strong}>{title}</Text>
+        <Text style={styles.muted}>{basis}</Text>
+        {!taxi && !loading && <Text style={styles.muted}>Estimate unavailable</Text>}
+      </View>
+      <Text style={styles.strong}>{taxi ? `~${taxi.minutes} min` : "—"}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  reference: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 52, borderWidth: 1,
+    borderColor: palette.border, backgroundColor: palette.background, borderRadius: 8, padding: 9, marginTop: 8 },
+  grow: { flex: 1, minWidth: 0 },
+  hotelCallTitle: { alignSelf: "flex-start", maxWidth: "100%", minHeight: 44, justifyContent: "center" },
+  eyebrow: { color: palette.tint, fontWeight: "700", fontSize: 13 },
+  content: { padding: 16, paddingBottom: 36, gap: 12 },
+  keyTimes: { flexDirection: "row", backgroundColor: palette.card, borderRadius: 8, borderWidth: 1,
+    borderColor: palette.border, paddingVertical: 9, paddingHorizontal: 10, gap: 10 },
+  divided: { borderLeftWidth: 1, borderLeftColor: palette.border, paddingLeft: 10 },
+  keyTime: { color: palette.text, fontSize: 18, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  pickupTime: { color: palette.tint, fontSize: 18, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  pickupReminder: { marginVertical: 6 },
+  line: { flexDirection: "row", alignItems: "center", gap: 7 },
+  section: { borderTopWidth: 1, borderTopColor: palette.border, paddingTop: 9, gap: 6 },
+  heading: { color: palette.text, fontSize: 16, fontWeight: "800" },
+  estimateBadge: { color: palette.secondary, backgroundColor: palette.card, borderColor: palette.border,
+    borderWidth: 1, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, fontSize: 11, fontWeight: "700" },
+  strong: { color: palette.text, fontSize: 14, fontWeight: "700" },
+  muted: { color: palette.secondary, fontSize: 12, fontWeight: "600" },
+  button: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 4 },
+  link: { color: palette.tint, fontWeight: "700", fontSize: 13 },
+  map: { width: "100%", aspectRatio: 400 / 154, borderRadius: 6, overflow: "hidden" },
+  mapImage: { width: "100%", height: "100%" },
+  credit: { position: "absolute", bottom: 0, right: 0, paddingHorizontal: 4, paddingVertical: 2,
+    color: palette.secondary, backgroundColor: palette.background, fontSize: 11 },
+});

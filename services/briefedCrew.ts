@@ -12,3 +12,17 @@ export function groupCrew(crew: { role: string; name: string }[]) {
   }
   return Array.from(groups.entries());
 }
+
+export function crewRoleIcon(role: string) {
+  switch (role.trim().toUpperCase().replace(/\s+/g, " ")) {
+    case "CAPTAIN": case "CPT": case "COMMANDER":
+    case "FIRST OFFICER": case "FO": case "F/O": case "COPILOT":
+      return "pilot";
+    case "PURSER": case "SENIOR PURSER": case "SCCM":
+      return "purser";
+    case "CABIN CREW": case "CABIN ATTENDANT": case "FLIGHT ATTENDANT": case "CA": case "CC":
+      return "cabin";
+    default:
+      return "other";
+  }
+}

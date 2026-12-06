@@ -2,15 +2,16 @@ import React, { useEffect, useRef, useState } from "react";
 import { watchDetail } from "@/services/flightChangeMonitor";
 import { ActivityIndicator, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Activity, CheckCircle, Clock, MapPin, Navigation, ParkingCircle, Plane, RefreshCw, X, Zap } from "lucide-react-native";
+import { Bus, Footprints, MapPin, Navigation, ParkingCircle, Plane, RefreshCw, X } from "lucide-react-native";
 import Colors from "@/constants/Colors";
-import { TurnaroundDetails } from "@/components/AmsTurnaround";
+import { DepartureCountdown, TurnaroundDetails } from "@/components/AmsTurnaround";
 import { BriefedCrewPanel } from "@/components/BriefedCrewPanel";
 import { selectBrief, timingLabel } from "@/services/turnaroundPresentation";
 import type { FlightOperationsResponse, ScheduleDay, ScheduleFlight } from "@/services/backendApi";
 import { formatRosterTime } from "@/services/schedulePresentation";
 import { formatRosterInstant } from "@/services/rosterPresentation";
-import { getOperationAnnotation, formatSignedMinutes } from "@/services/operationsSnapshotCache";
+import { getOperationAnnotation } from "@/services/operationsSnapshotCache";
+import { aircraftTypeChanged, compactUtcTarget, departureTargetDelay, operationsBadge, previousArrivalPresentation } from "@/services/flightOperationsPresentation";
 import type { OperationAnnotation, CachedOperationSnapshot } from "@/services/operationsSnapshotCache";
 import { styles } from "./flightDashboardStyles";
 
@@ -48,26 +49,41 @@ export function FlightDetailModal({
   const [crewRevision, setCrewRevision] = useState(0);
   const flight = selection?.flight ?? null;
   const day = selection?.day ?? null;
-  const operations = operationState?.data ?? null;
+  const operationsUnavailable = !canLoadOperations || Boolean(operationState?.error);
+  const operations = operationsUnavailable ? null : operationState?.data ?? null;
   useEffect(() => {
     if (visible && canLoadOperations && flight?.flight_leg_id && day)
       return watchDetail(flight.flight_leg_id, day.date);
   }, [visible, canLoadOperations, flight?.flight_leg_id, day]);
   const annotation = getOperationAnnotation(operations, operationSnapshot ?? null);
+  const sourceBadge = operationsBadge(operations, annotation?.source, operationsUnavailable);
+  const walking = !brief ? operations?.walking_start : undefined;
+  const transportMode = annotation?.crew_transport;
+  const inlineLeave = Boolean(annotation?.parking_position && (transportMode === "bus" || transportMode === "walk"));
+  const leaveTime = walking?.at ? compactUtcTarget(walking.at) ?? timingLabel(walking.at) : formatRosterTime(walking?.time ?? null);
+  const leaveCountdown = visible && operations?.eligibility === "eligible" && walking?.at ? (
+    <DepartureCountdown until={walking.at} mode="transport" />
+  ) : null;
   const scroll = useRef<ScrollView>(null);
   const initialScroll = useRef(Boolean(selection?.focusTurnaround));
 
   return (
     <Modal animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet" visible={visible}>
       <SafeAreaView style={styles.modalContainer}>
-        <View style={styles.modalHeader}>
+        <View style={[styles.modalHeader, styles.flightModalHeader]}>
           <View style={styles.modalTitleGroup}>
             <Text style={styles.modalTitle}>{flight?.flight_number ?? "Flight"}</Text>
-            {flight && (
-              <Text style={styles.modalSubtitle}>
-                {flight.dep_airport} {formatRosterTime(flight.scheduled_departure_time)} →{" "}
-                {flight.arr_airport} {formatRosterTime(flight.scheduled_arrival_time)}
-              </Text>
+            {flight && day && (
+              <>
+                <Text style={styles.modalSubtitle}>
+                  {flight.dep_airport} {plannedTime(flight.departure_at_utc, flight.scheduled_departure_time, day.date)}
+                  {" → "}
+                  {flight.arr_airport} {plannedTime(flight.arrival_at_utc, flight.scheduled_arrival_time, day.date)}
+                </Text>
+                <Text style={styles.modalSubtitle}>
+                  {formatShortDate(day.date)} · {flight.aircraft_code ? `Planned ${flight.aircraft_code}` : "Scheduled"}
+                </Text>
+              </>
             )}
           </View>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close flight details" onPress={onClose} style={styles.iconButton}>
@@ -76,23 +92,6 @@ export function FlightDetailModal({
         </View>
 
         <ScrollView ref={scroll} contentContainerStyle={styles.modalContent}>
-          {flight && day && (
-            <View style={styles.detailSection}>
-              <Text style={styles.detailSectionTitle}>Roster Plan</Text>
-              <DetailRow icon={Plane} label="Route" value={`${flight.dep_airport} → ${flight.arr_airport}`} />
-              <DetailRow
-                icon={Clock}
-                label="Scheduled"
-                value={flight.departure_at_utc && flight.arrival_at_utc
-                  ? `${formatRosterInstant(flight.departure_at_utc, day.date)} → ${formatRosterInstant(flight.arrival_at_utc, day.date)}`
-                  : `${formatShortDate(day.date)} ${formatRosterTime(flight.scheduled_departure_time)}-${formatRosterTime(flight.scheduled_arrival_time)}`}
-              />
-              {flight.aircraft_code && (
-                <DetailRow icon={Activity} label="Planned aircraft" value={flight.aircraft_code} />
-              )}
-            </View>
-          )}
-
           {brief && <View style={styles.detailSection} onLayout={(event) => {
             if (!initialScroll.current) return;
             initialScroll.current = false;
@@ -102,7 +101,12 @@ export function FlightDetailModal({
 
           <View style={styles.detailSection}>
             <View style={styles.detailSectionHeader}>
-              <Text style={styles.detailSectionTitle}>Operations</Text>
+              <View style={styles.operationsHeading}>
+                <Text accessibilityRole="header" style={[styles.detailSectionTitle, styles.operationsHeadingTitle]}>Operations</Text>
+                {sourceBadge && (
+                  <Text style={[styles.operationsBadge, sourceBadge === "Live" && styles.operationsBadgeLive]}>{sourceBadge}</Text>
+                )}
+              </View>
               {canLoadOperations && flight?.flight_leg_id && (
                 <TouchableOpacity
                   accessibilityRole="button"
@@ -129,89 +133,34 @@ export function FlightDetailModal({
               </View>
             ) : operationState?.error && !annotation ? (
               <Text style={styles.detailMuted}>{operationState.error}</Text>
-            ) : operations ? (
+            ) : operations || annotation ? (
               <View style={styles.opsDetailList}>
-                <DetailRow
-                  icon={CheckCircle}
-                  label="Source"
-                  value={labelForOperationsStatus(operations, annotation)}
-                />
-                {!brief && operations.walking_start.time && (
+                {!inlineLeave && walking?.time && (
                   <DetailRow
                     icon={MapPin}
                     label={flight?.dep_airport === "AMS" ? "Leave Crew Centre" : "Start walking"}
-                    value={`${operations.walking_start.at ? timingLabel(operations.walking_start.at) : formatRosterTime(operations.walking_start.time)} (${operations.walking_start.buffer_minutes} min buffer)`}
+                    value={leaveTime}
+                    trailing={leaveCountdown}
                   />
                 )}
-                {annotation?.latest_departure || annotation?.scheduled_departure ? (
-                  <DetailTimeRow
-                    icon={Clock}
-                    label="Departure"
-                    plannedValue={formatOpsTime(
-                      annotation.scheduled_departure ?? operations.scheduled.departure_time
-                    )}
-                    revisedValue={annotation.latest_departure ? formatOpsTime(annotation.latest_departure) : null}
-                    deviationMinutes={annotation.departure_delay_minutes}
-                  />
-                ) : null}
-                {annotation?.latest_arrival || annotation?.scheduled_arrival ? (
-                  <DetailTimeRow
-                    icon={Clock}
-                    label="Arrival"
-                    plannedValue={formatOpsTime(
-                      annotation.scheduled_arrival ?? operations.scheduled.arrival_time
-                    )}
-                    revisedValue={annotation.latest_arrival ? formatOpsTime(annotation.latest_arrival) : null}
-                    deviationMinutes={annotation.arrival_delay_minutes}
-                  />
-                ) : null}
-                {annotation?.parking_position ? (
-                  <TransportRow annotation={annotation} />
-                ) : operations.eligibility === "eligible" ? (
+                {annotation?.parking_position && (
+                  <TransportRow annotation={annotation} trailing={inlineLeave && walking?.time ? (
+                    <>
+                      <Text accessibilityLabel={`Leave ${leaveTime}`} style={[styles.detailMuted, styles.transportLeaveTime]}>{leaveTime}</Text>
+                      {leaveCountdown}
+                    </>
+                  ) : null} />
+                )}
+                {!annotation?.parking_position && operations?.eligibility === "eligible" && (
                   <DetailRow icon={ParkingCircle} label="Stand" value="Stand unknown" muted />
-                ) : null}
-                {annotation?.aircraft_registration || annotation?.aircraft_type ? (
-                  <DetailRow
-                    icon={Plane}
-                    label="Aircraft"
-                    value={[annotation?.aircraft_registration, annotation?.aircraft_type].filter(Boolean).join(" ")}
-                  />
-                ) : null}
-                {annotation?.tobt && <DetailRow icon={Zap} label="TOBT" value={formatOpsTime(annotation.tobt)} />}
-                {annotation?.tsat && <DetailRow icon={Zap} label="TSAT" value={formatOpsTime(annotation.tsat)} />}
-                {annotation?.ctot && <DetailRow icon={Zap} label="CTOT" value={formatOpsTime(annotation.ctot)} />}
-                {typeof annotation?.departure_delay_minutes === "number" && (
-                  <DetailRow
-                    icon={Clock}
-                    label="Departure delay"
-                    value={formatSignedMinutes(annotation.departure_delay_minutes)}
-                  />
                 )}
-                {typeof annotation?.arrival_delay_minutes === "number" && annotation.arrival_delay_minutes !== 0 && (
-                  <DetailRow
-                    icon={Clock}
-                    label="Arrival delay"
-                    value={formatSignedMinutes(annotation.arrival_delay_minutes)}
-                  />
-                )}
-                {annotation?.previous_flight_arrival && (
-                  <DetailRow
-                    icon={Navigation}
-                    label="Previous arrival"
-                    value={formatOpsTime(annotation.previous_flight_arrival)}
-                  />
-                )}
+                {annotation && <AnnotationRows annotation={annotation} plannedType={flight?.aircraft_code} />}
                 <OperationsContext annotation={annotation} operations={operations} />
-              </View>
-            ) : annotation ? (
-              <View style={styles.opsDetailList}>
-                <DetailRow icon={CheckCircle} label="Source" value={labelForOperationsStatus(null, annotation)} />
-                <CachedAnnotationRows annotation={annotation} />
-                <OperationsContext annotation={annotation} operations={null} />
               </View>
             ) : (
               <Text style={styles.detailMuted}>Live operations are loaded for flights in the 90-minute window.</Text>
             )}
+            {flight && <DepartureTargets annotation={annotation} flight={flight} scheduledDepartureAt={operations?.scheduled.departure_at} />}
           </View>
           {visible && flight && <BriefedCrewPanel key={flight.flight_leg_id} legId={canLoadOperations ? flight.flight_leg_id : null} revision={crewRevision} />}
         </ScrollView>
@@ -222,112 +171,129 @@ export function FlightDetailModal({
 
 export function DetailRow({
   icon: Icon,
+  iconColor,
   label,
   muted = false,
+  trailing,
   value,
 }: {
   icon: React.ComponentType<{ color?: string; size?: number }>;
+  iconColor?: string;
   label: string;
   muted?: boolean;
+  trailing?: React.ReactNode;
   value: string;
 }) {
+  const detail = <Text style={[styles.detailValue, muted && styles.detailValueMuted]}>{value}</Text>;
   return (
     <View style={styles.detailRow}>
-      <Icon color={muted ? Colors.light.secondary : Colors.light.tint} size={17} />
+      <Icon color={iconColor ?? (muted ? Colors.light.secondary : Colors.light.tint)} size={17} />
       <View style={styles.detailRowContent}>
         <Text style={styles.detailLabel}>{label}</Text>
-        <Text style={[styles.detailValue, muted && styles.detailValueMuted]}>{value}</Text>
+        {trailing ? (
+          <View style={styles.detailValueWithBadge}>
+            {detail}
+            {trailing}
+          </View>
+        ) : detail}
       </View>
     </View>
   );
 }
 
-function DetailTimeRow({
-  deviationMinutes,
-  icon: Icon,
-  label,
-  plannedValue,
-  revisedValue,
-}: {
-  deviationMinutes: number | null;
-  icon: React.ComponentType<{ color?: string; size?: number }>;
-  label: string;
-  plannedValue: string;
-  revisedValue: string | null;
+function DepartureTargets({ annotation, flight, scheduledDepartureAt }: {
+  annotation: OperationAnnotation | null;
+  flight: ScheduleFlight | null;
+  scheduledDepartureAt?: string | null;
 }) {
-  const showDeviation = typeof deviationMinutes === "number" && deviationMinutes !== 0;
-  const primaryValue = revisedValue || plannedValue;
-
+  const targets = [
+    ["TOBT", annotation?.tobt?.trim()], ["TSAT", annotation?.tsat], ["CTOT", annotation?.ctot],
+  ] as const;
   return (
-    <View style={styles.detailRow}>
-      <Icon color={showDeviation ? Colors.light.warning : Colors.light.tint} size={17} />
-      <View style={styles.detailRowContent}>
-        <Text style={styles.detailLabel}>{label}</Text>
-        <Text style={[styles.detailValue, showDeviation && styles.detailValueWarning]}>
-          {primaryValue}
-          {showDeviation && (
-            <Text style={styles.superscript}> {formatSignedMinutes(deviationMinutes)}</Text>
-          )}
-        </Text>
-        {revisedValue && revisedValue !== plannedValue && (
-          <Text style={styles.detailMuted}>Roster {plannedValue}</Text>
-        )}
-      </View>
+    <View style={styles.departureTargets}>
+      {targets.map(([label, time]) => (
+        <DepartureTarget key={label} label={label} time={time}
+          delta={departureTargetDelay(label, time, flight, scheduledDepartureAt)} />
+      ))}
     </View>
   );
 }
 
-function CachedAnnotationRows({ annotation }: { annotation: OperationAnnotation }) {
+function DepartureTarget({ label, time, delta }: {
+  label: string;
+  time?: string | null;
+  delta?: string | null;
+}) {
+  const utc = time ? compactUtcTarget(time) : null;
+  const value = time ? utc ?? formatOpsTime(time) : "—";
+  const spokenValue = utc ? `${utc.slice(0, -1)} UTC` : time ? value : "not provided";
+  return (
+    <View accessible accessibilityLabel={[label, spokenValue, delta ? `Delayed ${delta}` : null].filter(Boolean).join(", ")} style={styles.departureTarget}>
+      <Text style={styles.detailLabel}>{label}</Text>
+      <View style={styles.departureTargetValue}>
+        <Text style={[styles.detailValue, !time && styles.detailValueMuted]}>{value}</Text>
+        {delta && <Text style={[styles.superscript, styles.targetDelay, styles.lateDelta]}>{delta}</Text>}
+      </View>
+      {delta && <Text style={[styles.operationsBadge, styles.delayedBadge]}>Delayed</Text>}
+    </View>
+  );
+}
+
+function AnnotationRows({ annotation, plannedType }: { annotation: OperationAnnotation; plannedType?: string | null }) {
   return (
     <>
-      {annotation.latest_departure || annotation.scheduled_departure ? (
-        <DetailTimeRow
-          icon={Clock}
-          label="Departure"
-          plannedValue={formatOpsTime(annotation.scheduled_departure)}
-          revisedValue={annotation.latest_departure ? formatOpsTime(annotation.latest_departure) : null}
-          deviationMinutes={annotation.departure_delay_minutes}
-        />
-      ) : null}
-      {annotation.latest_arrival || annotation.scheduled_arrival ? (
-        <DetailTimeRow
-          icon={Clock}
-          label="Arrival"
-          plannedValue={formatOpsTime(annotation.scheduled_arrival)}
-          revisedValue={annotation.latest_arrival ? formatOpsTime(annotation.latest_arrival) : null}
-          deviationMinutes={annotation.arrival_delay_minutes}
-        />
-      ) : null}
-      {annotation.parking_position && (
-        <TransportRow annotation={annotation} />
-      )}
-      {annotation.tobt && <DetailRow icon={Zap} label="TOBT" value={formatOpsTime(annotation.tobt)} />}
-      {annotation.tsat && <DetailRow icon={Zap} label="TSAT" value={formatOpsTime(annotation.tsat)} />}
-      {annotation.ctot && <DetailRow icon={Zap} label="CTOT" value={formatOpsTime(annotation.ctot)} />}
       {annotation.aircraft_registration || annotation.aircraft_type ? (
         <DetailRow
           icon={Plane}
           label="Aircraft"
           value={[annotation.aircraft_registration, annotation.aircraft_type].filter(Boolean).join(" ")}
+          trailing={aircraftTypeChanged(plannedType, annotation.aircraft_type) && (
+            <Text style={[styles.operationsBadge, styles.aircraftChangedBadge]}>Changed</Text>
+          )}
         />
       ) : null}
-      {annotation.previous_flight_arrival && (
-        <DetailRow
-          icon={Navigation}
-          label="Previous arrival"
-          value={formatOpsTime(annotation.previous_flight_arrival)}
-        />
-      )}
+      <PreviousArrivalRow annotation={annotation} />
     </>
   );
 }
 
-function TransportRow({ annotation }: { annotation: OperationAnnotation }) {
+function PreviousArrivalRow({ annotation }: { annotation: OperationAnnotation }) {
+  const estimate = annotation.previous_flight_estimated_on_blocks;
+  const live = annotation.source === "live";
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!live || !estimate) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [live, estimate]);
+
+  const arrival = previousArrivalPresentation(estimate, annotation.previous_flight_scheduled_arrival, now);
+  const timing = arrival && estimate
+    ? live ? arrival.remaining : `${compactUtcTarget(estimate)} (last estimate)`
+    : formatOpsTime(annotation.previous_flight_arrival);
+  const value = [annotation.previous_flight_number, timing].filter(Boolean).join(" · ");
+  if (!value) return null;
+  return (
+    <DetailRow
+      icon={Navigation}
+      label="Previous arrival"
+      value={value}
+      trailing={arrival?.status && (
+        <Text style={[styles.operationsBadge, arrival.status === "Delayed" && styles.delayedBadge]}>{arrival.status}</Text>
+      )}
+    />
+  );
+}
+
+function TransportRow({ annotation, trailing }: { annotation: OperationAnnotation; trailing?: React.ReactNode }) {
   const stand = annotation.parking_position;
   if (!stand) return null;
   const mode = annotation.crew_transport;
-  return <DetailRow icon={ParkingCircle} label={mode ? "Crew transport" : "Stand"}
-    value={mode === "bus" ? `C02 → stand ${stand}` : mode === "walk" ? `Walk to ${stand}` : stand} />;
+  const icon = mode === "bus" ? Bus : mode === "walk" ? Footprints : ParkingCircle;
+  const iconColor = mode === "bus" ? Colors.light.secondary : mode === "walk" ? "#c5580c" : undefined;
+  return <DetailRow icon={icon} iconColor={iconColor} label={mode ? "Crew transport" : "Stand"}
+    value={mode === "bus" ? `Bus ${stand}` : mode === "walk" ? `Walk ${stand}` : stand} trailing={trailing} />;
 }
 
 export function briefFor(day: ScheduleDay, flight: ScheduleFlight, states: Record<number, OperationState>,
@@ -350,8 +316,7 @@ function OperationsContext({
   if (annotation?.source === "last_known") {
     return (
       <Text style={styles.detailMuted}>
-        Last-known live annotation{annotation.captured_at ? ` from ${formatCapturedAt(annotation.captured_at)}` : ""}.
-        Roster plan is unchanged.
+        {annotation.captured_at ? `Captured ${formatCapturedAt(annotation.captured_at)}. ` : ""}Roster plan is unchanged.
       </Text>
     );
   }
@@ -374,9 +339,8 @@ function OperationsContext({
 
   const missingFields = [
     annotation.parking_position ? null : "stand",
-    annotation.ctot ? null : "CTOT",
-    annotation.tsat ? null : "TSAT",
-    annotation.previous_flight_arrival ? null : "previous arrival",
+    annotation.previous_flight_arrival || annotation.previous_flight_number || annotation.previous_flight_estimated_on_blocks
+      ? null : "previous arrival",
   ].filter((field): field is string => Boolean(field));
 
   if (missingFields.length === 0) {
@@ -391,6 +355,9 @@ export const formatShortDate = (isoDate: string) =>
     month: "short",
     day: "numeric",
   });
+
+const plannedTime = (instant: string | null | undefined, time: string | null, rosterDate: string) =>
+  instant ? formatRosterInstant(instant, rosterDate).replace(" UTC", "Z") : formatRosterTime(time);
 
 export const formatOpsTime = (value: string | null | undefined) => {
   if (!value) {
@@ -417,23 +384,4 @@ const formatCapturedAt = (value: string) => {
     hour: "2-digit",
     minute: "2-digit",
   });
-};
-
-const labelForOperationsStatus = (
-  operations: FlightOperationsResponse | null,
-  annotation: OperationAnnotation | null
-) => {
-  if (annotation?.source === "last_known") {
-    return "Last-known live annotation";
-  }
-  if (operations?.status === "ok") {
-    return "Live annotation";
-  }
-  if (operations?.status === "live_unavailable") {
-    return "Live unavailable";
-  }
-  if (operations?.eligibility === "outside_window") {
-    return "Scheduled baseline";
-  }
-  return operations?.status.replace(/_/g, " ") ?? "Operations";
 };

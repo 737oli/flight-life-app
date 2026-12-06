@@ -4,9 +4,6 @@ import type { OperationAnnotation } from "./operationsSnapshotCache";
 export const standChip = (stand?: string | null, mode?: OperationsLiveData["crew_transport"]) =>
   stand ? `${mode === "bus" ? "Bus" : mode === "walk" ? "Walk" : "Stand"} ${stand}` : null;
 
-export const aircraftChip = (registration: string | null, type: string | null, planned: string | null) =>
-  [registration, type !== planned ? type : null].filter(Boolean).join(" ");
-
 function absoluteTime(value?: string | null) {
   if (!value || !/(Z|[+-]\d\d:\d\d)$/i.test(value)) return null;
   const time = Date.parse(value);
@@ -19,10 +16,11 @@ export function timingLabel(value?: string | null) {
   return value?.includes("T") ? value.slice(11, 16) + " roster time" : "Unavailable";
 }
 
-export function countdownText(value: string | null, now: number) {
+export function countdownText(value: string | null, now: number, mode: "bmc" | "transport" = "bmc") {
   const stamp = absoluteTime(value);
   if (stamp === null) return null;
   const seconds = Math.ceil((stamp - now) / 1000);
+  if (mode === "transport" && seconds <= 0) return "Go now";
   if (seconds < -59) return "Leave time passed";
   if (seconds <= 0) return "Leave now";
   return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s left`;

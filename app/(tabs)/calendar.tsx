@@ -1,15 +1,24 @@
 import { SelectedFlightDetail as CalendarFlightDetail } from "@/components/SelectedFlightDetail";
+import { briefFor, type FlightSelection } from "@/components/FlightDetailModal";
+import { TurnaroundReference } from "@/components/AmsTurnaround";
+import { RosterFlightRow } from "@/components/RosterFlightRow";
+import { LayoverModal, LayoverPickup, LayoverReference } from "@/components/LayoverCard";
+import { pickupsBeforeFlight } from "@/services/layoverPresentation";
+import { offDaySurface, offDayText, styles as dashboard } from "@/components/flightDashboardStyles";
 import { currentRosterRange } from "@/services/decisionSchedule";
-import { flightMovementLabel, formatRosterInstant, rosterCoverageLabel, rosterSourceNotice } from "@/services/rosterPresentation";
+import { groupDaysByWeek } from "@/services/calendarPresentation";
+import { formatRosterInstant, rosterCoverageLabel, rosterSourceNotice } from "@/services/rosterPresentation";
 import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
 import Colors from "@/constants/Colors";
 import {
   fetchNextSevenDaysSchedule,
+  fetchRosterCycleWeeks,
   fetchScheduleRange,
   fetchStayVsHomeDecision,
   ScheduleDay,
   ScheduleFlight,
   ScheduleResponse,
+  type RosterCycleWeeks,
   StayVsHomeDecision,
 } from "@/services/backendApi";
 import {
@@ -63,21 +72,18 @@ type DecisionSelection = {
   decision: StayVsHomeDecision;
 };
 
-type WeekGroup = {
-  key: string;
-  label: string;
-  days: ScheduleDay[];
-};
-
 export default function CalendarScreen() {
   const rosterRevision = useRosterRefreshRevision();
   const focused = useIsFocused();
   const [schedule, setSchedule] = useState<ScheduleResponse | null>(null);
+  const [cycleWeeks, setCycleWeeks] = useState<RosterCycleWeeks>({});
   const [decisionSummaries, setDecisionSummaries] = useState<Record<string, DecisionSummary>>({});
   const [loadState, setLoadState] = useState<AgendaLoadState>("loading");
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<ScheduleDay | null>(null);
+  const [selectedFlight, setSelectedFlight] = useState<FlightSelection | null>(null);
+  const [selectedLayover, setSelectedLayover] = useState<ScheduleDay | null>(null);
   const [selectedDecision, setSelectedDecision] = useState<DecisionSelection | null>(null);
 
   const loadDecisionSummaries = useCallback(async (days: ScheduleDay[], isCurrent: () => boolean) => {
@@ -131,6 +137,7 @@ export default function CalendarScreen() {
 
       if (!range) {
         setSchedule(seedSchedule);
+        setCycleWeeks({});
         setDecisionSummaries({});
         setLoadState("empty");
         setErrorMessage(null);
@@ -140,12 +147,17 @@ export default function CalendarScreen() {
       const rangeSchedule = await fetchScheduleRange(range);
       if (requestId !== latestLoad.current) return;
       setSchedule(rangeSchedule);
+      setCycleWeeks({});
       setLoadState("ready");
       setErrorMessage(null);
       void loadDecisionSummaries(rangeSchedule.days, () => requestId === latestLoad.current);
+      void fetchRosterCycleWeeks(range).then(weeks => {
+        if (requestId === latestLoad.current) setCycleWeeks(weeks);
+      }).catch(() => { /* Cycle labels are optional. */ });
     } catch (error) {
       if (requestId !== latestLoad.current) return;
       setSchedule(null);
+      setCycleWeeks({});
       setDecisionSummaries({});
       setLoadState("error");
       setErrorMessage(error instanceof Error ? error.message : "Calendar unavailable");
@@ -160,7 +172,7 @@ export default function CalendarScreen() {
     }
   }, [focused, loadAgenda, rosterRevision]);
 
-  const weekGroups = useMemo(() => groupDaysByWeek(schedule?.days ?? []), [schedule]);
+  const weekGroups = useMemo(() => groupDaysByWeek(schedule?.days ?? [], cycleWeeks), [schedule, cycleWeeks]);
   const subtitle = schedule && loadState === "ready"
     ? `${formatShortDate(schedule.start_date)} to ${formatShortDate(schedule.end_date)}${schedule.roster_source?.mode === "shared" ? " · UTC" : ""}`
     : "Full imported roster period";
@@ -222,6 +234,8 @@ export default function CalendarScreen() {
                   key={day.date}
                   onDecisionPress={handleDecisionPress}
                   onPress={setSelectedDay}
+                  onLayoverPress={setSelectedLayover}
+                  onFlightPress={setSelectedFlight}
                 />
               ))}
             </View>
@@ -234,6 +248,8 @@ export default function CalendarScreen() {
         onClose={() => setSelectedDay(null)}
         visible={selectedDay !== null}
       />
+      {selectedFlight && <CalendarFlightDetail {...selectedFlight} onClose={() => setSelectedFlight(null)} />}
+      {selectedLayover && <LayoverModal key={selectedLayover.date} day={selectedLayover} onClose={() => setSelectedLayover(null)} />}
       <DecisionDetailModal
         onClose={() => setSelectedDecision(null)}
         selection={selectedDecision}
@@ -248,61 +264,69 @@ function AgendaDayCard({
   decisionSummary,
   onDecisionPress,
   onPress,
+  onLayoverPress,
+  onFlightPress,
 }: {
   day: ScheduleDay;
   decisionSummary: DecisionSummary | null;
   onDecisionPress: (summary: DecisionSummary) => void;
   onPress: (day: ScheduleDay) => void;
+  onLayoverPress: (day: ScheduleDay) => void;
+  onFlightPress: (selection: FlightSelection) => void;
 }) {
   const isOffDay = day.kind === "off_day";
   const isMissing = day.kind === "missing_roster";
   const coverage = rosterCoverageLabel(day);
 
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      activeOpacity={0.75}
-      onPress={() => onPress(day)}
-      style={[styles.dayCard, isOffDay && styles.offDayCard, isMissing && styles.missingDayCard]}
-    >
+    <View style={[styles.dayCard, isOffDay && styles.offDayCard, isMissing && styles.missingDayCard]}>
       <View style={styles.dayDateColumn}>
-        <Text style={styles.weekdayText}>{day.weekday}</Text>
+        <Text style={[styles.weekdayText, isOffDay && offDayText]}>{day.weekday}</Text>
         <Text style={styles.dayNumberText}>{day.date.slice(-2)}</Text>
       </View>
 
       <View style={styles.dayContent}>
-        <View style={styles.dayHeaderRow}>
-          <View style={styles.dayTitleGroup}>
-            <Text style={styles.dayTitle}>{labelForKind(day.kind)}</Text>
-            {day.duty?.start && day.duty?.end && (
-              <Text style={styles.dayMeta}>
-                {formatRosterTime(day.duty.start)}-{formatRosterTime(day.duty.end)}
-              </Text>
-            )}
+        <TouchableOpacity accessibilityRole="button" activeOpacity={0.75}
+          accessibilityLabel={`Open ${formatDisplayDate(day.date)} duty details`} onPress={() => onPress(day)}>
+          <View style={styles.dayHeaderRow}>
+            <View style={styles.dayTitleGroup}>
+              <Text style={styles.dayTitle}>{labelForKind(day.kind)}</Text>
+              {day.duty?.start && day.duty?.end && (
+                <Text style={[styles.dayMeta, isOffDay && offDayText]}>
+                  {formatRosterTime(day.duty.start)}-{formatRosterTime(day.duty.end)}
+                </Text>
+              )}
+            </View>
+            <ChevronRight color={Colors.light.secondary} size={18} />
           </View>
-          <ChevronRight color={Colors.light.secondary} size={18} />
-        </View>
+        </TouchableOpacity>
 
         {isMissing ? (
           <Text style={styles.mutedText}>No roster data for this date</Text>
         ) : isOffDay ? (
-          <Text style={styles.mutedText}>Off</Text>
+          <Text style={[styles.mutedText, offDayText]}>Off</Text>
         ) : day.flights.length > 0 ? (
           <View style={styles.flightList}>
-            {day.flights.map((flight) => (
-              <FlightLine flight={flight} key={`${day.date}-${flight.sequence}-${flight.flight_number}`} />
-            ))}
+            {day.flights.map((flight) => {
+              const brief = briefFor(day, flight, {}, {}, false);
+              return (
+                <React.Fragment key={`${day.date}-${flight.sequence}-${flight.flight_number}`}>
+                  {pickupsBeforeFlight(day, flight.sequence).map(pickup => <LayoverPickup key={pickup.arrival_day} plan={pickup} />)}
+                  {brief && <TurnaroundReference brief={brief} onPress={() => onFlightPress({ day, flight, focusTurnaround: true })} />}
+                  <RosterFlightRow flight={flight} onPress={() => onFlightPress({ day, flight })} />
+                </React.Fragment>
+              );
+            })}
           </View>
         ) : (
           <Text style={styles.mutedText}>{day.duty?.type ?? "Other duty"}</Text>
         )}
 
-        {day.duty?.overnight_station && !isOffDay && (
-          <View style={styles.inlineMetaRow}>
-            <MapPin color={Colors.light.secondary} size={14} />
-            <Text style={styles.inlineMetaText}>Overnight {day.duty.overnight_station}</Text>
-          </View>
+        {!day.layover && day.duty?.overnight_station && !isOffDay && (
+          <Text style={dashboard.stationText}>Overnight {day.duty.overnight_station}</Text>
         )}
+
+        {day.layover && !isOffDay && <LayoverReference plan={day.layover} onPress={() => onLayoverPress(day)} />}
 
         {decisionSummary && (
           <DecisionMarker summary={decisionSummary} onPress={onDecisionPress} />
@@ -317,26 +341,6 @@ function AgendaDayCard({
           </View>
         )}
       </View>
-    </TouchableOpacity>
-  );
-}
-
-function FlightLine({ flight, rosterDate }: { flight: ScheduleFlight; rosterDate?: string }) {
-  const movement = flightMovementLabel(flight);
-  const departure = rosterDate && flight.departure_at_utc
-    ? formatRosterInstant(flight.departure_at_utc, rosterDate)
-    : formatRosterTime(flight.scheduled_departure_time);
-  const arrival = rosterDate && flight.arrival_at_utc
-    ? formatRosterInstant(flight.arrival_at_utc, rosterDate)
-    : formatRosterTime(flight.scheduled_arrival_time);
-  return (
-    <View style={styles.flightRow}>
-      <Plane color={Colors.light.tint} size={15} />
-      <View style={styles.flightTextGroup}>
-        <Text style={styles.flightTitle}>{flight.flight_number}{movement ? ` · ${movement}` : ""}</Text>
-        <Text style={styles.flightMeta}>{flight.dep_airport} {departure} → {flight.arr_airport} {arrival}</Text>
-      </View>
-      {flight.aircraft_code && <Text style={styles.aircraftCode}>{flight.aircraft_code}</Text>}
     </View>
   );
 }
@@ -405,9 +409,8 @@ function DayDetailModal({
   if (day && leg && visible) {
     return <CalendarFlightDetail key={leg.flight_leg_id} day={day} flight={leg} onClose={() => setLeg(null)} />;
   }
-  const openLeg = (flight: ScheduleFlight) => <TouchableOpacity key={flight.sequence}
-    accessibilityRole="button" accessibilityLabel={`Open ${flight.flight_number} flight details`}
-    onPress={() => setLeg(flight)}><FlightLine flight={flight} rosterDate={day?.date} /></TouchableOpacity>;
+  const openLeg = (flight: ScheduleFlight) => <RosterFlightRow key={flight.sequence}
+    flight={flight} rosterDate={day?.date} onPress={() => setLeg(flight)} />;
   if (!day) {
     return (
       <Modal animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet" visible={visible}>
@@ -668,31 +671,6 @@ function StatePanel({
   );
 }
 
-function groupDaysByWeek(days: ScheduleDay[]): WeekGroup[] {
-  const groups = new Map<string, ScheduleDay[]>();
-  days.forEach((day) => {
-    const start = weekStart(day.date);
-    const key = start.toISOString().slice(0, 10);
-    const current = groups.get(key) ?? [];
-    current.push(day);
-    groups.set(key, current);
-  });
-
-  return Array.from(groups.entries()).map(([key, groupedDays]) => ({
-    key,
-    label: `Week of ${formatShortDate(key)}`,
-    days: groupedDays,
-  }));
-}
-
-function weekStart(isoDate: string) {
-  const parsed = new Date(`${isoDate}T00:00:00`);
-  const day = parsed.getDay();
-  const mondayOffset = day === 0 ? -6 : 1 - day;
-  parsed.setDate(parsed.getDate() + mondayOffset);
-  return parsed;
-}
-
 function formatShortDate(isoDate: string) {
   return new Date(`${isoDate}T00:00:00`).toLocaleDateString([], {
     month: "short",
@@ -810,7 +788,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     marginBottom: 8,
     marginHorizontal: 20,
-    textTransform: "uppercase",
   },
   dayCard: {
     alignItems: "flex-start",
@@ -825,6 +802,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   offDayCard: {
+    ...offDaySurface,
     minHeight: 68,
     paddingVertical: 10,
   },
@@ -879,41 +857,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   flightList: {
-    gap: 7,
-  },
-  flightRow: {
-    alignItems: "center",
-    flexDirection: "row",
     gap: 8,
-  },
-  flightTextGroup: {
-    flex: 1,
-  },
-  flightTitle: {
-    color: Colors.light.text,
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  flightMeta: {
-    color: Colors.light.secondary,
-    fontSize: 13,
-    fontWeight: "600",
-    marginTop: 1,
-  },
-  aircraftCode: {
-    color: Colors.light.secondary,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  inlineMetaRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 5,
-  },
-  inlineMetaText: {
-    color: Colors.light.secondary,
-    fontSize: 13,
-    fontWeight: "700",
   },
   decisionMarker: {
     alignItems: "center",

@@ -1,10 +1,14 @@
 import { briefFor, DetailRow, FlightDetailModal, formatOpsTime, formatShortDate, type FlightSelection, type OperationState } from "@/components/FlightDetailModal";
-import { styles } from "@/components/flightDashboardStyles";
+import { offDayText, styles } from "@/components/flightDashboardStyles";
 import { readOperations } from "@/services/flightChangeMonitor";
 import Colors from "@/constants/Colors";
 import { AiAdvisorPanel } from "@/components/AiAdvisorPanel";
+import { LayoverModal, LayoverPickup, LayoverReference } from "@/components/LayoverCard";
+import { pickupsBeforeFlight } from "@/services/layoverPresentation";
 import { TurnaroundReference } from "@/components/AmsTurnaround";
-import { aircraftChip, standChip } from "@/services/turnaroundPresentation";
+import { RosterFlightRow } from "@/components/RosterFlightRow";
+import { aircraftChips, departureTargetDelay } from "@/services/flightOperationsPresentation";
+import { standChip } from "@/services/turnaroundPresentation";
 import {
   fetchNextSevenDaysSchedule,
   fetchStayVsHomeDecision,
@@ -34,7 +38,7 @@ import {
   saveOperationSnapshot,
   snapshotMatchesFlight,
 } from "@/services/operationsSnapshotCache";
-import { flightMovementLabel, formatRosterInstant, rosterCoverageLabel, rosterSourceNotice } from "@/services/rosterPresentation";
+import { formatRosterInstant, rosterCoverageLabel, rosterSourceNotice } from "@/services/rosterPresentation";
 import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
 import { amsterdamIsoDate } from "@/services/decisionSchedule";
 import { loadScheduleCache, saveScheduleCache } from "@/services/scheduleCache";
@@ -97,6 +101,7 @@ export default function TodayScreen() {
   const [operationStates, setOperationStates] = useState<Record<number, OperationState>>({});
   const [operationSnapshots, setOperationSnapshots] = useState<Record<number, CachedOperationSnapshot>>({});
   const [selectedFlight, setSelectedFlight] = useState<FlightSelection | null>(null);
+  const [selectedLayover, setSelectedLayover] = useState<ScheduleDay | null>(null);
   const [decisionSummaries, setDecisionSummaries] = useState<Record<string, DecisionSummary>>({});
   const [selectedDecision, setSelectedDecision] = useState<DecisionSelection | null>(null);
 
@@ -418,6 +423,7 @@ export default function TodayScreen() {
                   decisionSummary={source === "backend" ? decisionSummaries[day.date] ?? null : null}
                   onFlightPress={handleFlightPress}
                   onDecisionPress={handleDecisionPress}
+                  onLayoverPress={setSelectedLayover}
                 />
               ))}
             </View>
@@ -444,6 +450,7 @@ export default function TodayScreen() {
         selection={selectedFlight}
         visible={selectedFlight !== null}
       />
+      {selectedLayover && <LayoverModal key={selectedLayover.date} day={selectedLayover} onClose={() => setSelectedLayover(null)} />}
       <DecisionDetailModal
         onClose={() => setSelectedDecision(null)}
         selection={selectedDecision}
@@ -485,6 +492,7 @@ function ScheduleDayCard({
   operationStates,
   onDecisionPress,
   onFlightPress,
+  onLayoverPress,
 }: {
   day: ScheduleDay;
   decisionSummary: DecisionSummary | null;
@@ -493,6 +501,7 @@ function ScheduleDayCard({
   operationStates: Record<number, OperationState>;
   onDecisionPress: (summary: DecisionSummary) => void;
   onFlightPress: (day: ScheduleDay, flight: ScheduleFlight, focusTurnaround?: boolean) => void;
+  onLayoverPress: (day: ScheduleDay) => void;
 }) {
   const dayModel = buildScheduleDayCardModel(day);
   const coverage = rosterCoverageLabel(day);
@@ -507,12 +516,12 @@ function ScheduleDayCard({
           <Text style={styles.dayDate}>
             {day.weekday} {formatShortDate(day.date)}
           </Text>
-          <Text style={styles.dayKind}>{dayModel.kindLabel}</Text>
+          <Text style={[styles.dayKind, dayModel.isCompressedOffDay && offDayText]}>{dayModel.kindLabel}</Text>
         </View>
         {day.duty?.start && day.duty?.end && (
           <View style={styles.timePill}>
             <Clock color={Colors.light.secondary} size={14} />
-            <Text style={styles.timePillText}>{dayModel.dutyWindowLabel}</Text>
+            <Text style={[styles.timePillText, dayModel.isCompressedOffDay && offDayText]}>{dayModel.dutyWindowLabel}</Text>
           </View>
         )}
       </View>
@@ -520,7 +529,7 @@ function ScheduleDayCard({
       {dayModel.isMissingRoster ? (
         <Text style={styles.mutedText}>No roster data for this date</Text>
       ) : dayModel.isCompressedOffDay ? (
-        <Text style={styles.mutedText}>Off</Text>
+        <Text style={[styles.mutedText, offDayText]}>Off</Text>
       ) : (
         <>
           {dayModel.isFlightDuty && day.flights.length > 0 ? (
@@ -538,42 +547,27 @@ function ScheduleDayCard({
                   Boolean(operationState?.loading);
 
                 const duty = dutyStarts?.get(flight.sequence);
-                const movement = flightMovementLabel(flight);
                 const brief = briefFor(day, flight, operationStates, operationSnapshots, false);
                 return (
                 <React.Fragment key={`${day.date}-${flight.sequence}-${flight.flight_number}`}>
+                {pickupsBeforeFlight(day, flight.sequence).map(pickup => <LayoverPickup key={pickup.arrival_day} plan={pickup} />)}
                 {duty && (
                   <Text style={styles.mutedText}>
                     Duty {duty.sequence} · {formatRosterInstant(duty.start_at_utc, day.date)}
                   </Text>
                 )}
                 {brief && <TurnaroundReference brief={brief} onPress={() => onFlightPress(day, flight, true)} />}
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  onPress={() => onFlightPress(day, flight)}
-                  style={[styles.flightRow, flightLegId === highlightedFlightLegId && { borderColor: Colors.light.tint }]}
-                >
-                  <Plane color={Colors.light.tint} size={16} />
-                  <View style={styles.flightMain}>
-                    <Text style={styles.flightTitle}>
-                      {flight.flight_number}{movement ? ` · ${movement}` : ""}
-                    </Text>
-                    <Text style={styles.flightRoute}>
-                      {flight.dep_airport} {formatRosterTime(flight.scheduled_departure_time)} →{" "}
-                      {flight.arr_airport} {formatRosterTime(flight.scheduled_arrival_time)}
-                    </Text>
+                <RosterFlightRow flight={flight} onPress={() => onFlightPress(day, flight)}
+                  highlighted={flightLegId === highlightedFlightLegId}>
                     {showOperations && (
                       <OperationsChips
-                        plannedType={flight.aircraft_code}
+                        flight={flight}
+                        scheduledDepartureAt={operationState?.data?.scheduled.departure_at}
                         annotation={annotation}
                         loading={operationState?.loading ?? false}
                       />
                     )}
-                  </View>
-                  {flight.aircraft_code && (
-                    <Text style={styles.aircraftCode}>{flight.aircraft_code}</Text>
-                  )}
-                </TouchableOpacity>
+                </RosterFlightRow>
                 </React.Fragment>
               );
               })}
@@ -582,7 +576,7 @@ function ScheduleDayCard({
             <Text style={styles.mutedText}>{day.duty?.type ?? "Other duty"}</Text>
           )}
 
-          {day.duty?.overnight_station && (
+          {day.layover ? <LayoverReference plan={day.layover} onPress={() => onLayoverPress(day)} /> : day.duty?.overnight_station && (
             <Text style={styles.stationText}>Overnight {day.duty.overnight_station}</Text>
           )}
 
@@ -662,23 +656,29 @@ function DecisionReference({
 
 function OperationsChips({
   annotation,
-  plannedType,
+  flight,
+  scheduledDepartureAt,
   loading,
 }: {
   annotation: OperationAnnotation | null;
-  plannedType: string | null;
+  flight: ScheduleFlight;
+  scheduledDepartureAt?: string | null;
   loading: boolean;
 }) {
   const isLastKnown = annotation?.source === "last_known";
   const stand = standChip(annotation?.parking_position, annotation?.crew_transport);
-  const aircraft = annotation && aircraftChip(annotation.aircraft_registration, annotation.aircraft_type, plannedType);
+  const aircraft = annotation ? aircraftChips(annotation.aircraft_registration, annotation.aircraft_type, flight.aircraft_code) : [];
+  const timing = [
+    ["TOBT", annotation?.tobt?.trim()], ["TSAT", annotation?.tsat], ["CTOT", annotation?.ctot],
+  ] as const;
   const chips = [
     isLastKnown ? { label: "Last known", tone: "muted" } : null,
-    stand ? { label: stand, tone: "neutral" } : null,
-    aircraft ? { label: aircraft, tone: "neutral" } : null,
-    annotation?.tobt ? { label: `TOBT ${formatOpsTime(annotation.tobt)}`, tone: "purple" } : null,
-    annotation?.tsat ? { label: `TSAT ${formatOpsTime(annotation.tsat)}`, tone: "purple" } : null,
-    annotation?.ctot ? { label: `CTOT ${formatOpsTime(annotation.ctot)}`, tone: "purple" } : null,
+    stand ? { label: stand, tone: annotation?.crew_transport === "walk" ? "warning" : "neutral" } : null,
+    ...aircraft,
+    ...timing.map(([target, time]) => time ? {
+      label: `${target} ${formatOpsTime(time)}`,
+      tone: departureTargetDelay(target, time, flight, scheduledDepartureAt) ? "delayed" : "purple",
+    } : null),
     typeof annotation?.departure_delay_minutes === "number" && annotation.departure_delay_minutes !== 0
       ? { label: `Dep ${formatSignedMinutes(annotation.departure_delay_minutes)}`, tone: "warning" }
       : null,
@@ -712,14 +712,17 @@ function OperationsChips({
             chip.tone === "muted" && styles.opsChipMuted,
             chip.tone === "purple" && styles.opsChipPurple,
             chip.tone === "warning" && styles.opsChipWarning,
+            chip.tone === "delayed" && styles.opsChipDelayed,
           ]}
         >
           <Text
+            accessibilityLabel={chip.tone === "delayed" ? `${chip.label}, delayed` : undefined}
             style={[
               styles.opsChipText,
               chip.tone === "muted" && styles.opsChipTextMuted,
               chip.tone === "purple" && styles.opsChipTextPurple,
               chip.tone === "warning" && styles.opsChipTextWarning,
+              chip.tone === "delayed" && styles.lateDelta,
             ]}
           >
             {chip.label}

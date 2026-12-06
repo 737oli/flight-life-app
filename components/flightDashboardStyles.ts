@@ -1,6 +1,15 @@
 import Colors from "@/constants/Colors";
 import { StyleSheet } from "react-native";
 
+export const offDaySurface = {
+  backgroundColor: "#ecfdf3",
+  borderColor: "#bbf7d0",
+};
+
+export const offDayText = {
+  color: Colors.light.text,
+};
+
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -171,6 +180,7 @@ export const styles = StyleSheet.create({
     padding: 14,
   },
   offDayCard: {
+    ...offDaySurface,
     paddingVertical: 10,
   },
   dayHeader: {
@@ -275,6 +285,9 @@ export const styles = StyleSheet.create({
   opsChipWarning: {
     backgroundColor: `${Colors.light.warning}20`,
   },
+  opsChipDelayed: {
+    backgroundColor: "#fee2e2",
+  },
   opsChipText: {
     color: Colors.light.tint,
     fontSize: 11,
@@ -312,6 +325,9 @@ export const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 12,
     padding: 16,
+  },
+  flightModalHeader: {
+    paddingTop: 28,
   },
   modalTitleGroup: {
     flex: 1,
@@ -392,6 +408,65 @@ export const styles = StyleSheet.create({
     fontWeight: "800",
     marginBottom: 10,
   },
+  operationsHeading: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
+  operationsHeadingTitle: {
+    marginBottom: 0,
+  },
+  operationsBadge: {
+    color: "#424b53",
+    backgroundColor: "#e8ebee",
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  operationsBadgeLive: {
+    color: "#166534",
+    backgroundColor: "#dcfce7",
+  },
+  delayedBadge: {
+    color: "#b91c1c",
+    backgroundColor: "#fee2e2",
+  },
+  aircraftChangedBadge: {
+    color: "#92400e",
+    backgroundColor: "#fef3c7",
+  },
+  departureTargets: {
+    flexDirection: "row",
+    borderTopWidth: 1,
+    borderTopColor: Colors.light.border,
+    paddingTop: 10,
+    marginTop: 10,
+    gap: 6,
+  },
+  departureTarget: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: "center",
+    gap: 3,
+  },
+  departureTargetValue: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-start",
+    justifyContent: "center",
+    gap: 2,
+    maxWidth: "100%",
+  },
+  targetDelay: {
+    marginTop: -2,
+  },
+  lateDelta: {
+    color: "#b91c1c",
+  },
   refreshButton: {
     alignItems: "center",
     borderRadius: 8,
@@ -432,8 +507,14 @@ export const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "700",
   },
-  detailValueWarning: {
-    color: Colors.light.warning,
+  detailValueWithBadge: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 4,
+  },
+  transportLeaveTime: {
+    fontSize: 12,
   },
   detailValueMuted: {
     color: Colors.light.secondary,

@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "@react-navigation/native";
 import { DutyImport } from "@/components/DutyImport";
+import { LayoverSettings } from "@/components/LayoverSettings";
 import {cloudBuild} from "@/services/hostedSession";
 import {SignOutButton} from "@/components/HostedGate";
 import Colors from "@/constants/Colors";
@@ -453,6 +454,8 @@ export default function SettingsScreen() {
             readiness={systemReadiness}
           />
         </View>
+
+        <LayoverSettings />
 
         <View style={styles.panel}>
           <View style={styles.panelHeader}>

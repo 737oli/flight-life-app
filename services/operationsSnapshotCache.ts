@@ -26,6 +26,9 @@ export type OperationAnnotation = {
   ctot: string | null;
   tsat: string | null;
   previous_flight_arrival: string | null;
+  previous_flight_number?: string | null;
+  previous_flight_estimated_on_blocks?: string | null;
+  previous_flight_scheduled_arrival?: string | null;
   aircraft_registration: string | null;
   aircraft_type: string | null;
   scheduled_departure: string | null;
@@ -144,6 +147,9 @@ const annotationFieldsFromLive = (live: OperationsLiveData) => ({
   ctot: live.ctot,
   tsat: live.tsat,
   previous_flight_arrival: live.previous_flight_arrival,
+  previous_flight_number: live.previous_flight_number,
+  previous_flight_estimated_on_blocks: live.previous_flight_estimated_on_blocks,
+  previous_flight_scheduled_arrival: live.previous_flight_scheduled_arrival,
   aircraft_registration: live.aircraft_registration,
   aircraft_type: live.aircraft_type,
   scheduled_departure: live.scheduled_departure,
