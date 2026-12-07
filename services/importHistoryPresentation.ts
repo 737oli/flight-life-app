@@ -2,8 +2,9 @@ import type {
   RosterImportHistoryItem,
   RosterImportHistoryResponse,
 } from "@/services/backendApi";
+import type { TimeMode } from "./timeDisplay";
 
-export type TimestampMode = "local" | "utc";
+export type TimestampMode = TimeMode;
 
 export type RosterImportCardModel = {
   title: string;
@@ -69,7 +70,8 @@ export function formatImportTimestamp(value: string | null, mode: TimestampMode)
     return `Unknown ${label}`;
   }
 
-  const parsedDate = new Date(value);
+  // Import metadata from older backends stores a naive UTC timestamp.
+  const parsedDate = new Date(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?$/.test(value) ? `${value}Z` : value);
   if (Number.isNaN(parsedDate.getTime())) {
     return `Unknown ${label}`;
   }
@@ -77,7 +79,7 @@ export function formatImportTimestamp(value: string | null, mode: TimestampMode)
   const options: Intl.DateTimeFormatOptions = {
     day: "2-digit",
     hour: "2-digit",
-    hour12: false,
+    hourCycle: "h23",
     minute: "2-digit",
     month: "short",
     year: "numeric",

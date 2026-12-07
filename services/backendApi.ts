@@ -166,6 +166,7 @@ export type ScheduleDay = {
   hotel: Record<string, unknown> | null;
   taxis: Record<string, unknown>[];
   coverage?: "local" | "published" | "missing" | "stale" | "conflict";
+  station_timezones?: Record<string, string>;
   publication?: { document_id: string; parse_id: string; issued_at_utc: string } | null;
   duties?: {
     sequence: number;
@@ -186,6 +187,7 @@ export type ScheduleDay = {
   pickups?: { at_utc: string }[];
   hotel_stays?: { hotel_ref: string; station: string }[];
   layover?: LayoverPreview;
+  layover_continuation?: LayoverPreview & { arrival_day: string };
   layover_pickups?: (LayoverPreview & { duty_sequence: number | null; arrival_day: string })[];
   warnings: string[];
 };
@@ -196,6 +198,7 @@ export type LayoverPreview = {
   hotel_name: string | null;
   hotel_phone?: string | null;
   pickup_at: string | null;
+  show_pickup?: boolean;
   report_at?: string | null;
   off_duty_at?: string | null;
   timezone: string;
@@ -211,6 +214,7 @@ export type LayoverWeather = {
 };
 export type LayoverDetail = LayoverPreview & {
   report_at: string | null;
+  alcohol_cutoff_at?: string | null;
   plan_source?: "local_roster" | "duty_plan";
   off_duty_at: string | null;
   hotel_location: { map_id: string | null; address: string; latitude: number; longitude: number } | null;
@@ -298,6 +302,7 @@ export type NextSevenDaysSchedule = ScheduleResponse;
 export type RosterCycleWeeks = Record<string, number>;
 
 export type OperationsScheduledFlight = {
+  departure_timezone?: string | null;
   flight_number: string;
   dep_airport: string;
   arr_airport: string;
@@ -359,6 +364,8 @@ export type AmsTurnaround = {
   on_blocks_at: string | null;
   at_bmc: string | null;
   leave_bmc_at: string | null;
+  off_blocks_at?: string | null;
+  turnaround_minutes?: number | null;
   on_blocks_source: "actual" | "estimated" | "scheduled";
   departure_source: "tobt" | "scheduled";
   minutes_at_bmc: number | null;
@@ -381,6 +388,7 @@ export type StayVsHomeReasoning = {
   home_base_airport?: string | null;
   next_duty_date?: string | null;
   next_duty_start?: string | null;
+  next_duty_timezone?: string | null;
   current_duty_end?: string | null;
   time_between_duties_minutes?: number | null;
   home_commute_minutes_each_way?: number | null;

@@ -29,9 +29,3 @@ export const rosterCoverageLabel = (day: ScheduleDay) => {
 export const flightMovementLabel = (flight: ScheduleFlight) =>
   flight.movement_kind === "deadhead" ? "Deadhead" :
     flight.movement_kind === "unknown" ? "Movement unconfirmed" : null;
-
-export const formatRosterInstant = (value: string, rosterDate: string) => {
-  const time = value.slice(11, 16);
-  const date = value.slice(0, 10);
-  return date === rosterDate ? `${time} UTC` : `${date} ${time} UTC`;
-};

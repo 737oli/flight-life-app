@@ -1,5 +1,5 @@
 import type { FlightOperationsResponse } from "../backendApi";
-import { aircraftChips, aircraftTypeChanged, compactUtcTarget, departureTargetDelay, operationsBadge, previousArrivalPresentation } from "../flightOperationsPresentation";
+import { aircraftChips, aircraftTypeChanged, departureTargetDelay, operationsBadge, previousArrivalPresentation } from "../flightOperationsPresentation";
 
 const flight = { departure_at_utc: "2030-06-01T23:55:30Z" };
 
@@ -12,11 +12,6 @@ it("shows only hours and minutes, with a delay strictly beyond five minutes", ()
   expect(previousArrivalPresentation("2030-06-01T22:00:00Z", null, now))
     .toEqual({ remaining: "0m left", status: null });
   expect(previousArrivalPresentation("2030-06-02T00:00:00", scheduled, now)).toBeNull();
-});
-
-it("formats offset timestamps in compact UTC and does not invent a zone", () => {
-  expect(compactUtcTarget("2030-06-02T02:01:30+02:00")).toBe("00:01Z");
-  expect(compactUtcTarget("2030-06-02T02:01:30")).toBeNull();
 });
 
 it.each([

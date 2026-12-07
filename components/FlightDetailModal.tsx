@@ -1,24 +1,24 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { watchDetail } from "@/services/flightChangeMonitor";
 import { ActivityIndicator, Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Bus, Footprints, MapPin, Navigation, ParkingCircle, Plane, RefreshCw, X } from "lucide-react-native";
 import Colors from "@/constants/Colors";
-import { DepartureCountdown, TurnaroundDetails } from "@/components/AmsTurnaround";
+import { DepartureCountdown, TurnaroundDetails, TurnaroundModal } from "@/components/AmsTurnaround";
 import { BriefedCrewPanel } from "@/components/BriefedCrewPanel";
-import { selectBrief, timingLabel } from "@/services/turnaroundPresentation";
+import { selectBrief } from "@/services/turnaroundPresentation";
 import type { FlightOperationsResponse, ScheduleDay, ScheduleFlight } from "@/services/backendApi";
-import { formatRosterTime } from "@/services/schedulePresentation";
-import { formatRosterInstant } from "@/services/rosterPresentation";
+import { useTimeDisplay } from "@/services/TimeDisplayProvider";
+import { displayTime, providerClock, rosterClock } from "@/services/timeDisplay";
 import { getOperationAnnotation } from "@/services/operationsSnapshotCache";
-import { aircraftTypeChanged, compactUtcTarget, departureTargetDelay, operationsBadge, previousArrivalPresentation } from "@/services/flightOperationsPresentation";
+import { aircraftTypeChanged, departureTargetDelay, operationsBadge, previousArrivalPresentation } from "@/services/flightOperationsPresentation";
 import type { OperationAnnotation, CachedOperationSnapshot } from "@/services/operationsSnapshotCache";
 import { styles } from "./flightDashboardStyles";
 
 export type FlightSelection = {
   day: ScheduleDay;
   flight: ScheduleFlight;
-  focusTurnaround?: boolean;
+  mode?: "turnaround";
 };
 
 export type OperationState = {
@@ -27,16 +27,7 @@ export type OperationState = {
   error: string | null;
 };
 
-export function FlightDetailModal({
-  brief,
-  canLoadOperations,
-  operationSnapshot,
-  operationState,
-  onClose,
-  onRefresh,
-  selection,
-  visible,
-}: {
+type FlightDetailModalProps = {
   brief: ReturnType<typeof selectBrief>;
   canLoadOperations: boolean;
   operationSnapshot?: CachedOperationSnapshot;
@@ -45,12 +36,37 @@ export function FlightDetailModal({
   onRefresh: () => void;
   selection: FlightSelection | null;
   visible: boolean;
-}) {
+};
+
+export function FlightDetailModal(props: FlightDetailModalProps) {
+  const { brief, canLoadOperations, onClose, onRefresh, operationState, selection, visible } = props;
+  if (selection?.mode === "turnaround") {
+    return <TurnaroundModal brief={brief} planned={selection.flight.turnaround} rosterDate={selection.day.date}
+      onClose={onClose} visible={visible}
+      onRefresh={canLoadOperations && selection.flight.flight_leg_id ? onRefresh : undefined}
+      refreshing={operationState?.loading} />;
+  }
+  return <FullFlightDetail {...props} />;
+}
+
+function FullFlightDetail({
+  brief,
+  canLoadOperations,
+  operationSnapshot,
+  operationState,
+  onClose,
+  onRefresh,
+  selection,
+  visible,
+}: FlightDetailModalProps) {
+  const { mode } = useTimeDisplay();
   const [crewRevision, setCrewRevision] = useState(0);
   const flight = selection?.flight ?? null;
   const day = selection?.day ?? null;
   const operationsUnavailable = !canLoadOperations || Boolean(operationState?.error);
   const operations = operationsUnavailable ? null : operationState?.data ?? null;
+  const departureZone = flight ? day?.station_timezones?.[flight.dep_airport] ?? operations?.scheduled.departure_timezone : null;
+  const arrivalZone = flight ? day?.station_timezones?.[flight.arr_airport] : null;
   useEffect(() => {
     if (visible && canLoadOperations && flight?.flight_leg_id && day)
       return watchDetail(flight.flight_leg_id, day.date);
@@ -60,13 +76,10 @@ export function FlightDetailModal({
   const walking = !brief ? operations?.walking_start : undefined;
   const transportMode = annotation?.crew_transport;
   const inlineLeave = Boolean(annotation?.parking_position && (transportMode === "bus" || transportMode === "walk"));
-  const leaveTime = walking?.at ? compactUtcTarget(walking.at) ?? timingLabel(walking.at) : formatRosterTime(walking?.time ?? null);
+  const leaveTime = rosterClock(walking?.at, walking?.time, mode, departureZone, day?.date);
   const leaveCountdown = visible && operations?.eligibility === "eligible" && walking?.at ? (
     <DepartureCountdown until={walking.at} mode="transport" />
   ) : null;
-  const scroll = useRef<ScrollView>(null);
-  const initialScroll = useRef(Boolean(selection?.focusTurnaround));
-
   return (
     <Modal animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet" visible={visible}>
       <SafeAreaView style={styles.modalContainer}>
@@ -76,9 +89,9 @@ export function FlightDetailModal({
             {flight && day && (
               <>
                 <Text style={styles.modalSubtitle}>
-                  {flight.dep_airport} {plannedTime(flight.departure_at_utc, flight.scheduled_departure_time, day.date)}
+                  {flight.dep_airport} {rosterClock(flight.departure_at_utc, flight.scheduled_departure_time, mode, departureZone, day.date)}
                   {" → "}
-                  {flight.arr_airport} {plannedTime(flight.arrival_at_utc, flight.scheduled_arrival_time, day.date)}
+                  {flight.arr_airport} {rosterClock(flight.arrival_at_utc, flight.scheduled_arrival_time, mode, arrivalZone, day.date)}
                 </Text>
                 <Text style={styles.modalSubtitle}>
                   {formatShortDate(day.date)} · {flight.aircraft_code ? `Planned ${flight.aircraft_code}` : "Scheduled"}
@@ -91,13 +104,11 @@ export function FlightDetailModal({
           </TouchableOpacity>
         </View>
 
-        <ScrollView ref={scroll} contentContainerStyle={styles.modalContent}>
-          {brief && <View style={styles.detailSection} onLayout={(event) => {
-            if (!initialScroll.current) return;
-            initialScroll.current = false;
-            const y = event.nativeEvent.layout.y;
-            requestAnimationFrame(() => scroll.current?.scrollTo({ y, animated: false }));
-          }}><TurnaroundDetails brief={brief} /></View>}
+        <ScrollView contentContainerStyle={styles.modalContent}>
+          {brief && <View style={styles.detailSection}>
+            <Text style={styles.detailSectionTitle}>AMS turnaround</Text>
+            <TurnaroundDetails brief={brief} planned={flight?.turnaround} rosterDate={day?.date} />
+          </View>}
 
           <View style={styles.detailSection}>
             <View style={styles.detailSectionHeader}>
@@ -154,13 +165,15 @@ export function FlightDetailModal({
                 {!annotation?.parking_position && operations?.eligibility === "eligible" && (
                   <DetailRow icon={ParkingCircle} label="Stand" value="Stand unknown" muted />
                 )}
-                {annotation && <AnnotationRows annotation={annotation} plannedType={flight?.aircraft_code} />}
+                {annotation && <AnnotationRows annotation={annotation} plannedType={flight?.aircraft_code}
+                  zone={departureZone} rosterDate={day?.date} />}
                 <OperationsContext annotation={annotation} operations={operations} />
               </View>
             ) : (
               <Text style={styles.detailMuted}>Live operations are loaded for flights in the 90-minute window.</Text>
             )}
-            {flight && <DepartureTargets annotation={annotation} flight={flight} scheduledDepartureAt={operations?.scheduled.departure_at} />}
+            {flight && <DepartureTargets annotation={annotation} flight={flight} scheduledDepartureAt={operations?.scheduled.departure_at}
+              zone={departureZone} rosterDate={day?.date} />}
           </View>
           {visible && flight && <BriefedCrewPanel key={flight.flight_leg_id} legId={canLoadOperations ? flight.flight_leg_id : null} revision={crewRevision} />}
         </ScrollView>
@@ -201,10 +214,12 @@ export function DetailRow({
   );
 }
 
-function DepartureTargets({ annotation, flight, scheduledDepartureAt }: {
+function DepartureTargets({ annotation, flight, scheduledDepartureAt, zone, rosterDate }: {
   annotation: OperationAnnotation | null;
   flight: ScheduleFlight | null;
   scheduledDepartureAt?: string | null;
+  zone?: string | null;
+  rosterDate?: string;
 }) {
   const targets = [
     ["TOBT", annotation?.tobt?.trim()], ["TSAT", annotation?.tsat], ["CTOT", annotation?.ctot],
@@ -212,21 +227,23 @@ function DepartureTargets({ annotation, flight, scheduledDepartureAt }: {
   return (
     <View style={styles.departureTargets}>
       {targets.map(([label, time]) => (
-        <DepartureTarget key={label} label={label} time={time}
+        <DepartureTarget key={label} label={label} time={time} zone={zone} rosterDate={rosterDate}
           delta={departureTargetDelay(label, time, flight, scheduledDepartureAt)} />
       ))}
     </View>
   );
 }
 
-function DepartureTarget({ label, time, delta }: {
+function DepartureTarget({ label, time, delta, zone, rosterDate }: {
   label: string;
   time?: string | null;
   delta?: string | null;
+  zone?: string | null;
+  rosterDate?: string;
 }) {
-  const utc = time ? compactUtcTarget(time) : null;
-  const value = time ? utc ?? formatOpsTime(time) : "—";
-  const spokenValue = utc ? `${utc.slice(0, -1)} UTC` : time ? value : "not provided";
+  const { mode } = useTimeDisplay();
+  const value = providerClock(time, mode, zone, rosterDate);
+  const spokenValue = time ? value.replace(/Z$/, " UTC").replace(/ LT$/, " local time") : "not provided";
   return (
     <View accessible accessibilityLabel={[label, spokenValue, delta ? `Delayed ${delta}` : null].filter(Boolean).join(", ")} style={styles.departureTarget}>
       <Text style={styles.detailLabel}>{label}</Text>
@@ -239,7 +256,9 @@ function DepartureTarget({ label, time, delta }: {
   );
 }
 
-function AnnotationRows({ annotation, plannedType }: { annotation: OperationAnnotation; plannedType?: string | null }) {
+function AnnotationRows({ annotation, plannedType, zone, rosterDate }: {
+  annotation: OperationAnnotation; plannedType?: string | null; zone?: string | null; rosterDate?: string;
+}) {
   return (
     <>
       {annotation.aircraft_registration || annotation.aircraft_type ? (
@@ -252,12 +271,15 @@ function AnnotationRows({ annotation, plannedType }: { annotation: OperationAnno
           )}
         />
       ) : null}
-      <PreviousArrivalRow annotation={annotation} />
+      <PreviousArrivalRow annotation={annotation} zone={zone} rosterDate={rosterDate} />
     </>
   );
 }
 
-function PreviousArrivalRow({ annotation }: { annotation: OperationAnnotation }) {
+function PreviousArrivalRow({ annotation, zone, rosterDate }: {
+  annotation: OperationAnnotation; zone?: string | null; rosterDate?: string;
+}) {
+  const { mode } = useTimeDisplay();
   const estimate = annotation.previous_flight_estimated_on_blocks;
   const live = annotation.source === "live";
   const [now, setNow] = useState(Date.now);
@@ -270,8 +292,8 @@ function PreviousArrivalRow({ annotation }: { annotation: OperationAnnotation })
 
   const arrival = previousArrivalPresentation(estimate, annotation.previous_flight_scheduled_arrival, now);
   const timing = arrival && estimate
-    ? live ? arrival.remaining : `${compactUtcTarget(estimate)} (last estimate)`
-    : formatOpsTime(annotation.previous_flight_arrival);
+    ? live ? arrival.remaining : `${providerClock(estimate, mode, zone, rosterDate)} (last estimate)`
+    : annotation.previous_flight_arrival ? providerClock(annotation.previous_flight_arrival, mode, zone, rosterDate) : null;
   const value = [annotation.previous_flight_number, timing].filter(Boolean).join(" · ");
   if (!value) return null;
   return (
@@ -313,10 +335,12 @@ function OperationsContext({
   annotation: OperationAnnotation | null;
   operations: FlightOperationsResponse | null;
 }) {
+  const { mode } = useTimeDisplay();
   if (annotation?.source === "last_known") {
+    const captured = displayTime(annotation.captured_at, mode, { device: true, day: true });
     return (
       <Text style={styles.detailMuted}>
-        {annotation.captured_at ? `Captured ${formatCapturedAt(annotation.captured_at)}. ` : ""}Roster plan is unchanged.
+        {captured ? `Captured ${captured}. ` : ""}Roster plan is unchanged.
       </Text>
     );
   }
@@ -355,33 +379,3 @@ export const formatShortDate = (isoDate: string) =>
     month: "short",
     day: "numeric",
   });
-
-const plannedTime = (instant: string | null | undefined, time: string | null, rosterDate: string) =>
-  instant ? formatRosterInstant(instant, rosterDate).replace(" UTC", "Z") : formatRosterTime(time);
-
-export const formatOpsTime = (value: string | null | undefined) => {
-  if (!value) {
-    return "";
-  }
-  if (/^\d{4}$/.test(value)) {
-    return formatRosterTime(value);
-  }
-  const parsed = new Date(value);
-  if (!Number.isNaN(parsed.getTime())) {
-    return timingLabel(value);
-  }
-  return value;
-};
-
-const formatCapturedAt = (value: string) => {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return parsed.toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};

@@ -4,6 +4,7 @@ export type ScheduleDayCardModel = {
   date: string;
   weekday: string;
   kindLabel: string;
+  dutySubtitle: string;
   isCompressedOffDay: boolean;
   isFlightDuty: boolean;
   isMissingRoster: boolean;
@@ -33,6 +34,7 @@ export const buildScheduleDayCardModel = (day: ScheduleDay): ScheduleDayCardMode
   date: day.date,
   weekday: day.weekday,
   kindLabel: labelForScheduleKind(day.kind),
+  dutySubtitle: dutySubtitle(day),
   isCompressedOffDay: day.kind === "off_day",
   isFlightDuty: day.kind === "flight_duty",
   isMissingRoster: day.kind === "missing_roster",
@@ -67,6 +69,12 @@ export const labelForScheduleKind = (kind: string) => {
       return kind.replace(/_/g, " ");
   }
 };
+
+export const isDagjeOver = (day: ScheduleDay) =>
+  day.kind === "other_duty" && day.duty?.type.trim().toUpperCase() === "X";
+
+export const dutySubtitle = (day: ScheduleDay) =>
+  isDagjeOver(day) ? "Dagje over" : day.duty?.type ?? "Other duty";
 
 export const formatRosterTime = (time: string | null | undefined) => {
   if (!time) {

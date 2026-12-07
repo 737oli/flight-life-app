@@ -2,12 +2,16 @@ import { SelectedFlightDetail as CalendarFlightDetail } from "@/components/Selec
 import { briefFor, type FlightSelection } from "@/components/FlightDetailModal";
 import { TurnaroundReference } from "@/components/AmsTurnaround";
 import { RosterFlightRow } from "@/components/RosterFlightRow";
-import { LayoverModal, LayoverPickup, LayoverReference } from "@/components/LayoverCard";
-import { pickupsBeforeFlight } from "@/services/layoverPresentation";
+import { LayoverModal, LayoverReference } from "@/components/LayoverCard";
+import { overnightStayAfter, type OvernightStay } from "@/services/layoverPresentation";
 import { offDaySurface, offDayText, styles as dashboard } from "@/components/flightDashboardStyles";
 import { currentRosterRange } from "@/services/decisionSchedule";
 import { groupDaysByWeek } from "@/services/calendarPresentation";
-import { formatRosterInstant, rosterCoverageLabel, rosterSourceNotice } from "@/services/rosterPresentation";
+import { plannedDutyDurations } from "@/services/dutyDetailPresentation";
+import { dutySubtitle, isDagjeOver, labelForScheduleKind } from "@/services/schedulePresentation";
+import { rosterCoverageLabel, rosterSourceNotice } from "@/services/rosterPresentation";
+import { useTimeDisplay } from "@/services/TimeDisplayProvider";
+import { displayTime, dutyClock, rosterClock, timeModeLabel } from "@/services/timeDisplay";
 import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
 import Colors from "@/constants/Colors";
 import {
@@ -73,6 +77,7 @@ type DecisionSelection = {
 };
 
 export default function CalendarScreen() {
+  const { mode } = useTimeDisplay();
   const rosterRevision = useRosterRefreshRevision();
   const focused = useIsFocused();
   const [schedule, setSchedule] = useState<ScheduleResponse | null>(null);
@@ -83,7 +88,7 @@ export default function CalendarScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<ScheduleDay | null>(null);
   const [selectedFlight, setSelectedFlight] = useState<FlightSelection | null>(null);
-  const [selectedLayover, setSelectedLayover] = useState<ScheduleDay | null>(null);
+  const [selectedLayover, setSelectedLayover] = useState<OvernightStay | null>(null);
   const [selectedDecision, setSelectedDecision] = useState<DecisionSelection | null>(null);
 
   const loadDecisionSummaries = useCallback(async (days: ScheduleDay[], isCurrent: () => boolean) => {
@@ -174,7 +179,7 @@ export default function CalendarScreen() {
 
   const weekGroups = useMemo(() => groupDaysByWeek(schedule?.days ?? [], cycleWeeks), [schedule, cycleWeeks]);
   const subtitle = schedule && loadState === "ready"
-    ? `${formatShortDate(schedule.start_date)} to ${formatShortDate(schedule.end_date)}${schedule.roster_source?.mode === "shared" ? " · UTC" : ""}`
+    ? `${formatShortDate(schedule.start_date)} to ${formatShortDate(schedule.end_date)} · ${timeModeLabel(mode)}`
     : "Full imported roster period";
 
   const handleDecisionPress = useCallback((summary: DecisionSummary) => {
@@ -227,17 +232,21 @@ export default function CalendarScreen() {
           weekGroups.map((week) => (
             <View key={week.key} style={styles.weekSection}>
               <Text style={styles.weekTitle}>{week.label}</Text>
-              {week.days.map((day) => (
-                <AgendaDayCard
-                  day={day}
-                  decisionSummary={decisionSummaries[day.date] ?? null}
-                  key={day.date}
-                  onDecisionPress={handleDecisionPress}
-                  onPress={setSelectedDay}
-                  onLayoverPress={setSelectedLayover}
-                  onFlightPress={setSelectedFlight}
-                />
-              ))}
+              {week.days.map((day) => {
+                const stay = overnightStayAfter(day);
+                return (
+                  <React.Fragment key={day.date}>
+                    <AgendaDayCard
+                      day={day}
+                      decisionSummary={decisionSummaries[day.date] ?? null}
+                      onDecisionPress={handleDecisionPress}
+                      onPress={setSelectedDay}
+                      onFlightPress={setSelectedFlight}
+                    />
+                    {stay && <LayoverReference plan={stay.plan} style={styles.overnightCard} onPress={() => setSelectedLayover(stay)} />}
+                  </React.Fragment>
+                );
+              })}
             </View>
           ))
         )}
@@ -249,7 +258,7 @@ export default function CalendarScreen() {
         visible={selectedDay !== null}
       />
       {selectedFlight && <CalendarFlightDetail {...selectedFlight} onClose={() => setSelectedFlight(null)} />}
-      {selectedLayover && <LayoverModal key={selectedLayover.date} day={selectedLayover} onClose={() => setSelectedLayover(null)} />}
+      {selectedLayover && <LayoverModal stay={selectedLayover} onClose={() => setSelectedLayover(null)} />}
       <DecisionDetailModal
         onClose={() => setSelectedDecision(null)}
         selection={selectedDecision}
@@ -264,22 +273,22 @@ function AgendaDayCard({
   decisionSummary,
   onDecisionPress,
   onPress,
-  onLayoverPress,
   onFlightPress,
 }: {
   day: ScheduleDay;
   decisionSummary: DecisionSummary | null;
   onDecisionPress: (summary: DecisionSummary) => void;
   onPress: (day: ScheduleDay) => void;
-  onLayoverPress: (day: ScheduleDay) => void;
   onFlightPress: (selection: FlightSelection) => void;
 }) {
+  const { mode } = useTimeDisplay();
   const isOffDay = day.kind === "off_day";
   const isMissing = day.kind === "missing_roster";
+  const dagjeOver = isDagjeOver(day);
   const coverage = rosterCoverageLabel(day);
 
   return (
-    <View style={[styles.dayCard, isOffDay && styles.offDayCard, isMissing && styles.missingDayCard]}>
+    <View style={[styles.dayCard, dagjeOver && styles.dagjeOverCard, isOffDay && styles.offDayCard, isMissing && styles.missingDayCard]}>
       <View style={styles.dayDateColumn}>
         <Text style={[styles.weekdayText, isOffDay && offDayText]}>{day.weekday}</Text>
         <Text style={styles.dayNumberText}>{day.date.slice(-2)}</Text>
@@ -290,10 +299,11 @@ function AgendaDayCard({
           accessibilityLabel={`Open ${formatDisplayDate(day.date)} duty details`} onPress={() => onPress(day)}>
           <View style={styles.dayHeaderRow}>
             <View style={styles.dayTitleGroup}>
-              <Text style={styles.dayTitle}>{labelForKind(day.kind)}</Text>
+              <Text style={styles.dayTitle}>{labelForScheduleKind(day.kind)}</Text>
+              {dagjeOver && <Text style={styles.dayMeta}>{dutySubtitle(day)}</Text>}
               {day.duty?.start && day.duty?.end && (
                 <Text style={[styles.dayMeta, isOffDay && offDayText]}>
-                  {formatRosterTime(day.duty.start)}-{formatRosterTime(day.duty.end)}
+                  {dutyClock(day, "start", mode)} – {dutyClock(day, "end", mode)}
                 </Text>
               )}
             </View>
@@ -311,22 +321,20 @@ function AgendaDayCard({
               const brief = briefFor(day, flight, {}, {}, false);
               return (
                 <React.Fragment key={`${day.date}-${flight.sequence}-${flight.flight_number}`}>
-                  {pickupsBeforeFlight(day, flight.sequence).map(pickup => <LayoverPickup key={pickup.arrival_day} plan={pickup} />)}
-                  {brief && <TurnaroundReference brief={brief} onPress={() => onFlightPress({ day, flight, focusTurnaround: true })} />}
-                  <RosterFlightRow flight={flight} onPress={() => onFlightPress({ day, flight })} />
+                  {brief && <TurnaroundReference brief={brief} onPress={() => onFlightPress({ day, flight, mode: "turnaround" })} />}
+                  <RosterFlightRow flight={flight} rosterDate={day.date} stationTimezones={day.station_timezones}
+                    onPress={() => onFlightPress({ day, flight })} />
                 </React.Fragment>
               );
             })}
           </View>
-        ) : (
-          <Text style={styles.mutedText}>{day.duty?.type ?? "Other duty"}</Text>
-        )}
+        ) : !dagjeOver ? (
+          <Text style={styles.mutedText}>{dutySubtitle(day)}</Text>
+        ) : null}
 
-        {!day.layover && day.duty?.overnight_station && !isOffDay && (
+        {!day.layover && !day.layover_continuation && day.duty?.overnight_station && !isOffDay && (
           <Text style={dashboard.stationText}>Overnight {day.duty.overnight_station}</Text>
         )}
-
-        {day.layover && !isOffDay && <LayoverReference plan={day.layover} onPress={() => onLayoverPress(day)} />}
 
         {decisionSummary && (
           <DecisionMarker summary={decisionSummary} onPress={onDecisionPress} />
@@ -405,12 +413,15 @@ function DayDetailModal({
   onClose: () => void;
   visible: boolean;
 }) {
-  const [leg, setLeg] = useState<ScheduleFlight | null>(null);
-  if (day && leg && visible) {
-    return <CalendarFlightDetail key={leg.flight_leg_id} day={day} flight={leg} onClose={() => setLeg(null)} />;
+  const { mode } = useTimeDisplay();
+  const [flightSelection, setFlightSelection] = useState<FlightSelection | null>(null);
+  const [activeStay, setActiveStay] = useState<OvernightStay | null>(null);
+  if (day && visible && flightSelection) {
+    return <CalendarFlightDetail {...flightSelection} onClose={() => setFlightSelection(null)} />;
   }
-  const openLeg = (flight: ScheduleFlight) => <RosterFlightRow key={flight.sequence}
-    flight={flight} rosterDate={day?.date} onPress={() => setLeg(flight)} />;
+  if (day && visible && activeStay) {
+    return <LayoverModal stay={activeStay} onClose={() => setActiveStay(null)} />;
+  }
   if (!day) {
     return (
       <Modal animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet" visible={visible}>
@@ -419,49 +430,67 @@ function DayDetailModal({
     );
   }
 
+  const duties = day.duties ?? [];
+  const stay = overnightStayAfter(day);
+  const atStation = (value: string, station: string | null) =>
+    rosterClock(value, null, mode, station ? day.station_timezones?.[station] : null, day.date);
+  const openLeg = (flight: ScheduleFlight) => {
+    const brief = briefFor(day, flight, {}, {}, false);
+    return (
+      <React.Fragment key={flight.sequence}>
+        {brief && <TurnaroundReference brief={brief}
+          onPress={() => setFlightSelection({ day, flight, mode: "turnaround" })} />}
+        <RosterFlightRow flight={flight} rosterDate={day.date} stationTimezones={day.station_timezones}
+          onPress={() => setFlightSelection({ day, flight })} />
+      </React.Fragment>
+    );
+  };
+  const unassignedFlights = day.flights.filter((flight) =>
+    !duties.some((duty) => duty.flight_sequences.includes(flight.sequence)));
+
   return (
     <Modal animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet" visible={visible}>
       <SafeAreaView style={styles.modalContainer}>
         <View style={styles.modalHeader}>
           <View style={styles.modalTitleGroup}>
             <Text style={styles.modalTitle}>{formatDisplayDate(day.date)}</Text>
-            <Text style={styles.modalSubtitle}>{labelForKind(day.kind)}{day.publication ? " · UTC" : ""}</Text>
+            <Text style={styles.modalSubtitle}>{labelForScheduleKind(day.kind)} · {timeModeLabel(mode)}</Text>
           </View>
-          <TouchableOpacity accessibilityRole="button" onPress={onClose} style={styles.iconButton}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close duty details"
+            onPress={onClose} style={styles.iconButton}>
             <X color={Colors.light.text} size={22} />
           </TouchableOpacity>
         </View>
 
         <ScrollView contentContainerStyle={styles.modalContent}>
-          <View style={styles.detailSection}>
+          {!duties.length && <View style={styles.detailSection}>
             <Text style={styles.detailSectionTitle}>Duty</Text>
-            <DetailRow icon={CalendarDays} label="Type" value={day.duty?.type ?? labelForKind(day.kind)} />
-            {day.duty?.start && <DetailRow icon={Clock} label="Start" value={formatRosterTime(day.duty.start)} />}
-            {day.duty?.end && <DetailRow icon={Clock} label="End" value={formatRosterTime(day.duty.end)} />}
-            {day.duty?.overnight_station && (
-              <DetailRow icon={MapPin} label="Overnight" value={day.duty.overnight_station} />
+            <DetailRow icon={CalendarDays} label="Type" value={day.duty ? dutySubtitle(day) : labelForScheduleKind(day.kind)} />
+            {day.duty?.start && <DetailRow icon={Clock} label="Start" value={dutyClock(day, "start", mode)} />}
+            {unassignedFlights.map(openLeg)}
+            {day.duty?.end && (
+              <DetailRow icon={Clock} label="End" value={dutyClock(day, "end", mode)} />
             )}
-          </View>
+          </View>}
 
-          {day.duties?.map((duty) => (
+          {duties.map((duty) => (
             <View key={duty.sequence} style={styles.detailSection}>
-              <Text style={styles.detailSectionTitle}>Duty {duty.sequence}</Text>
+              {duties.length > 1 && <Text style={styles.detailSectionTitle}>Duty {duty.sequence}</Text>}
               <DetailRow icon={Clock} label="Check-in"
-                value={`${duty.check_in_airport} · ${formatRosterInstant(duty.start_at_utc, day.date)}`} />
+                value={`${duty.check_in_airport} · ${atStation(duty.start_at_utc, duty.check_in_airport)}`} />
+              {day.flights.filter((flight) => duty.flight_sequences.includes(flight.sequence)).map(openLeg)}
               {duty.end_at_utc && (
                 <DetailRow icon={Clock} label="Check-out"
-                  value={[duty.check_out_airport, formatRosterInstant(duty.end_at_utc, day.date)]
+                  value={[duty.check_out_airport, atStation(duty.end_at_utc, duty.check_out_airport)]
                     .filter(Boolean).join(" · ")} />
               )}
-              {day.flights.filter((flight) => duty.flight_sequences.includes(flight.sequence))
-                .map(openLeg)}
             </View>
           ))}
 
-          {!day.duties?.length && day.flights.length > 0 && (
+          {duties.length > 0 && unassignedFlights.length > 0 && (
             <View style={styles.detailSection}>
-              <Text style={styles.detailSectionTitle}>Flights</Text>
-              {day.flights.map(openLeg)}
+              <Text style={styles.detailSectionTitle}>Unassigned flights</Text>
+              {unassignedFlights.map(openLeg)}
             </View>
           )}
 
@@ -471,15 +500,16 @@ function DayDetailModal({
               {day.activities.map((activity, index) => (
                 <Text key={`${activity.code}-${index}`} style={styles.detailMuted}>
                   {[activity.code, activity.description, activity.station,
-                    activity.start_utc && formatRosterInstant(activity.start_utc, day.date),
-                    activity.end_utc && formatRosterInstant(activity.end_utc, day.date)]
+                    activity.start_utc && atStation(activity.start_utc, activity.station),
+                    activity.end_utc && atStation(activity.end_utc, activity.station)]
                     .filter(Boolean).join(" · ")}
                 </Text>
               ))}
             </View>
           )}
 
-          {!!day.hotel_stays?.length && (
+          {stay && <LayoverReference plan={stay.plan} style={styles.overnightCard} onPress={() => setActiveStay(stay)} />}
+          {!stay && !!day.hotel_stays?.length && (
             <View style={styles.detailSection}>
               <Text style={styles.detailSectionTitle}>Hotels</Text>
               {day.hotel_stays.map((hotel, index) => (
@@ -489,20 +519,43 @@ function DayDetailModal({
               ))}
             </View>
           )}
-          {!day.hotel_stays?.length && day.hotel && (
+          {!stay && !day.hotel_stays?.length && day.hotel && (
             <View style={styles.detailSection}>
               <Text style={styles.detailSectionTitle}>Hotel</Text>
               <Text style={styles.detailMuted}>{formatHotel(day.hotel)}</Text>
             </View>
           )}
-          {!!day.pickups?.length && (
+          {!stay && !day.hotel_stays?.length && !day.hotel && day.duty?.overnight_station && (
+            <DetailRow icon={MapPin} label="Overnight" value={day.duty.overnight_station} />
+          )}
+          {!stay && !!day.pickups?.length && (
             <View style={styles.detailSection}>
               <Text style={styles.detailSectionTitle}>Pickups</Text>
               {day.pickups.map((pickup, index) => (
                 <Text key={`${pickup.at_utc}-${index}`} style={styles.detailMuted}>
-                  {formatRosterInstant(pickup.at_utc, day.date)}
+                  {displayTime(pickup.at_utc, mode, { rosterDate: day.date })}
                 </Text>
               ))}
+            </View>
+          )}
+
+          {day.kind === "flight_duty" && (
+            <View style={styles.detailSection}>
+              <Text style={styles.detailSectionTitle}>Duty periods</Text>
+              {!duties.length && <Text style={styles.detailMuted}>Planned duration unavailable</Text>}
+              {duties.map((duty) => {
+                const { fdp, dp } = plannedDutyDurations(duty);
+                return (
+                  <React.Fragment key={duty.sequence}>
+                    {duties.length > 1 && <Text style={styles.detailMuted}>Duty {duty.sequence}</Text>}
+                    <DetailRow icon={Clock} label="Planned FDP" value={fdp ?? "Unavailable"} />
+                    <DetailRow icon={Clock} label="Planned DP" value={dp ?? "Unavailable"} />
+                  </React.Fragment>
+                );
+              })}
+              <Text style={styles.detailMuted}>
+                Actual periods, maximum FDP and CAO DP, margins, latest on-blocks, and alcohol cutoff are not available in the roster feed.
+              </Text>
             </View>
           )}
 
@@ -532,6 +585,7 @@ function DecisionDetailModal({
   selection: DecisionSelection | null;
   visible: boolean;
 }) {
+  const { mode } = useTimeDisplay();
   const decision = selection?.decision ?? null;
   const day = selection?.day ?? null;
 
@@ -546,7 +600,7 @@ function DecisionDetailModal({
   const needsAttention = decisionNeedsAttention(decision);
   const isNeedsReview = decision.state === "needs_review" || decision.recommendation === "needs_review";
   const Icon = isNeedsReview ? AlertCircle : decisionIcon(decision.recommendation);
-  const reasoning = decisionReasoningItems(decision);
+  const reasoning = decisionReasoningItems(decision, mode);
 
   return (
     <Modal animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet" visible={visible}>
@@ -587,7 +641,7 @@ function DecisionDetailModal({
           <View style={styles.detailSection}>
             <Text style={styles.detailSectionTitle}>Duty Context</Text>
             <DetailRow icon={Plane} label="Arrival station" value={arrivalStationForDay(day) ?? "Unknown"} />
-            {day.duty?.end && <DetailRow icon={Clock} label="Duty end" value={formatRosterTime(day.duty.end)} />}
+            {day.duty?.end && <DetailRow icon={Clock} label="Duty end" value={dutyClock(day, "end", mode)} />}
             {day.duty?.overnight_station && (
               <DetailRow icon={MapPin} label="Overnight" value={day.duty.overnight_station} />
             )}
@@ -676,28 +730,6 @@ function formatShortDate(isoDate: string) {
     month: "short",
     day: "numeric",
   });
-}
-
-function formatRosterTime(value: string | null) {
-  if (!value || value.length !== 4) {
-    return "--:--";
-  }
-  return `${value.slice(0, 2)}:${value.slice(2)}`;
-}
-
-function labelForKind(kind: ScheduleDay["kind"]) {
-  switch (kind) {
-    case "flight_duty":
-      return "Flight duty";
-    case "off_day":
-      return "Off day";
-    case "other_duty":
-      return "Other duty";
-    case "missing_roster":
-      return "Missing roster";
-    default:
-      return String(kind).replace(/_/g, " ");
-  }
 }
 
 function formatHotel(hotel: Record<string, unknown>) {
@@ -789,6 +821,10 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     marginHorizontal: 20,
   },
+  overnightCard: {
+    marginHorizontal: 32,
+    marginVertical: 5,
+  },
   dayCard: {
     alignItems: "flex-start",
     backgroundColor: Colors.light.card,
@@ -800,6 +836,9 @@ const styles = StyleSheet.create({
     marginVertical: 5,
     minHeight: 86,
     padding: 12,
+  },
+  dagjeOverCard: {
+    minHeight: 0,
   },
   offDayCard: {
     ...offDaySurface,

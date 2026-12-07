@@ -1,28 +1,58 @@
-import { hotelWeatherLabel, layoverClock, pickupsBeforeFlight } from "../layoverPresentation";
+import { dashboardDutyDays, dashboardDutyTimeline, hotelWeatherLabel, overnightStayAfter } from "../layoverPresentation";
 import type { ScheduleDay } from "../backendApi";
-
-test("labels the hotel-local pickup day across midnight and keeps UTC explicit", () => {
-  expect(layoverClock("2026-12-07T23:35:00Z", "Europe/Warsaw", true)).toBe("Tue 00:35");
-  expect(layoverClock("2026-12-07T23:35:00Z", "UTC", true)).toBe("Mon 23:35Z");
-  expect(layoverClock("2026-12-07T23:35:00", "Europe/Warsaw")).toBeNull();
-  expect(layoverClock("2026-10-25T00:30:00Z", "Europe/Warsaw")).toBe("02:30");
-  expect(layoverClock("2026-10-25T01:30:00Z", "Europe/Warsaw")).toBe("02:30");
-});
-
-test("puts a cached pickup above its matching duty, not other flights that day", () => {
-  const pickup = { arrival_day: "2030-10-10", duty_sequence: 2, pickup_at: "2030-10-12T06:35:00Z" };
-  const day = {
-    flights: [{ sequence: 1 }, { sequence: 2 }, { sequence: 3 }],
-    duties: [{ sequence: 1, flight_sequences: [1] }, { sequence: 2, flight_sequences: [2, 3] }],
-    layover_pickups: [pickup],
-  } as ScheduleDay;
-  expect(pickupsBeforeFlight(day, 1)).toEqual([]);
-  expect(pickupsBeforeFlight(day, 2)).toEqual([pickup]);
-  expect(pickupsBeforeFlight(day, 3)).toEqual([]);
-});
 
 test("does not imply clear weather if a forecast field is unavailable", () => {
   expect(hotelWeatherLabel(null)).toBeNull();
   expect(hotelWeatherLabel(61)).toBe("Rain");
   expect(hotelWeatherLabel(73)).toBe("Snow");
+});
+
+describe("Dashboard duty timeline", () => {
+  const day = (date: string, kind: ScheduleDay["kind"] = "flight_duty"): ScheduleDay =>
+    ({ date, kind, weekday: "Sat", duty: null, flights: [], hotel: null, taxis: [], warnings: [] });
+  const hotel = {
+    station: "TST", hotel_ref: "H1", hotel_name: "Example Hotel", timezone: "UTC",
+    pickup_at: "2030-10-12T06:35:00Z",
+  };
+  const morning = { ...hotel, arrival_day: "2030-10-11", duty_sequence: 1 };
+  const first = { ...day("2030-10-12"), layover_pickups: [morning], layover: hotel };
+  const second = { ...day("2030-10-14"), layover: { ...hotel, hotel_ref: "H2" } };
+  const third = day("2030-10-15");
+
+  test("shows the morning stay, two duty dates, and their evening stays in order", () => {
+    const timeline = dashboardDutyTimeline(dashboardDutyDays([
+      day("2030-10-11", "missing_roster"), first, day("2030-10-13", "off_day"), second, third,
+    ]));
+    expect(timeline.flatMap(({ day, morningStay, eveningStay }) => [
+      morningStay?.arrivalDay, day.date, eveningStay?.plan.hotel_ref,
+    ].filter(Boolean))).toEqual(["2030-10-11", first.date, "H1", second.date, "H2"]);
+  });
+
+  test("counts non-flying duties and does not repeat the preceding hotel's stay", () => {
+    const otherDuty = {
+      ...day("2030-10-11", "other_duty"),
+      layover_continuation: { ...hotel, arrival_day: morning.arrival_day },
+    };
+    const timeline = dashboardDutyTimeline(dashboardDutyDays([otherDuty, first, third]));
+    expect(timeline.map(row => row.day.date)).toEqual([otherDuty.date, first.date]);
+    expect(timeline[0].eveningStay?.arrivalDay).toBe(morning.arrival_day);
+    expect(timeline[1].morningStay).toBeNull();
+  });
+
+  test("does not choose a morning hotel when there are conflicting pickup links", () => {
+    const ambiguous = { ...first, layover_pickups: [morning, { ...morning, arrival_day: "2030-10-10" }] };
+    expect(dashboardDutyTimeline([ambiguous])[0].morningStay).toBeNull();
+  });
+});
+
+test("both nights open the original stay, even when the arrival day is not displayed", () => {
+  const plan = { station: "GDN", hotel_ref: "H2", hotel_name: "Example Hotel",
+    hotel_phone: null, timezone: "UTC", pickup_at: "2030-10-12T06:35:00Z",
+    report_at: null, off_duty_at: null };
+  const arrival = { date: "2030-10-10", layover: plan } as ScheduleDay;
+  const continuation = { ...plan, arrival_day: arrival.date };
+  const stayover = { date: "2030-10-11", layover_continuation: continuation } as ScheduleDay;
+  expect(overnightStayAfter(arrival)).toEqual({ arrivalDay: arrival.date, plan });
+  expect(overnightStayAfter(stayover)).toEqual({ arrivalDay: arrival.date, plan: continuation });
+  expect(overnightStayAfter({ date: "2030-10-12" } as ScheduleDay)).toBeNull();
 });

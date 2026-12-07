@@ -25,11 +25,6 @@ function rosterDepartureInstant(flight: RosterDeparture, scheduledDepartureAt?: 
     zonedInstant(scheduledDepartureAt);
 }
 
-export function compactUtcTarget(time: string) {
-  const instant = zonedInstant(time);
-  return instant ? `${new Date(instant).toISOString().slice(11, 16)}Z` : null;
-}
-
 export function previousArrivalPresentation(estimated?: string | null, scheduled?: string | null, now = Date.now()) {
   const estimate = zonedInstant(estimated);
   if (!estimate) return null;

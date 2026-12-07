@@ -118,4 +118,13 @@ describe("buildHomeScheduleModel", () => {
 
     expect(model).toEqual({ state: "import_needed", dayCards: [] });
   });
+
+  it("keeps Other duty as the title and describes X as Dagje over", () => {
+    const off = schedule.days[0];
+    const stayover = { ...off, kind: "other_duty",
+      duty: { type: "x", start: null, end: null, end_next_day: false, overnight_station: "GDN" } };
+    const training = { ...stayover, duty: { ...stayover.duty, type: "TRN" } };
+    expect(buildHomeScheduleModel({ ...schedule, days: [stayover, training] }).dayCards
+      .map(day => [day.kindLabel, day.dutySubtitle])).toEqual([["Other duty", "Dagje over"], ["Other duty", "TRN"]]);
+  });
 });

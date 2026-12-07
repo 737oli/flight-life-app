@@ -1,13 +1,33 @@
-import type { ScheduleDay } from "./backendApi";
+import type { LayoverPreview, ScheduleDay } from "./backendApi";
 
-export function layoverClock(value: string | null, zone: string, withDay = false) {
-  if (!value || !/(Z|[+-]\d\d:\d\d)$/i.test(value)) return null;
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return null;
-  const options = { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
-  const time = new Intl.DateTimeFormat("en-GB", options).format(date);
-  const day = withDay ? new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short" }).format(date) + " " : "";
-  return `${day}${time}${zone === "UTC" ? "Z" : ""}`;
+export type OvernightStay = { arrivalDay: string; plan: LayoverPreview };
+
+export function overnightStayAfter(day: ScheduleDay): OvernightStay | null {
+  if (day.layover) return { arrivalDay: day.date, plan: day.layover };
+  if (day.layover_continuation) {
+    return { arrivalDay: day.layover_continuation.arrival_day, plan: day.layover_continuation };
+  }
+  return null;
+}
+
+export function dashboardDutyDays(days: ScheduleDay[]): ScheduleDay[] {
+  return days.filter(day => day.kind === "flight_duty" || day.kind === "other_duty").slice(0, 2);
+}
+
+export function dashboardDutyTimeline(days: ScheduleDay[]) {
+  const firstFlightDay = days.find(day => day.kind === "flight_duty" || day.flights.length > 0);
+  return days.map((day, index) => {
+    const pickups = day === firstFlightDay ? day.layover_pickups : undefined;
+    const pickup = pickups?.length === 1 ? pickups[0] : null;
+    const precedingStay = index > 0 ? overnightStayAfter(days[index - 1]) : null;
+    return {
+      day,
+      morningStay: pickup && pickup.arrival_day !== precedingStay?.arrivalDay
+        ? { arrivalDay: pickup.arrival_day, plan: pickup }
+        : null,
+      eveningStay: overnightStayAfter(day),
+    };
+  });
 }
 
 export function hotelWeatherLabel(code: number | null) {
@@ -18,10 +38,4 @@ export function hotelWeatherLabel(code: number | null) {
   if (code >= 95) return "Thunderstorms";
   if ((code >= 71 && code <= 77) || code >= 85) return "Snow";
   return "Rain";
-}
-export function pickupsBeforeFlight(day: ScheduleDay, sequence: number) {
-  return (day.layover_pickups ?? []).filter(pickup => {
-    const duty = day.duties?.find(item => item.sequence === pickup.duty_sequence);
-    return (duty?.flight_sequences[0] ?? day.flights[0]?.sequence) === sequence;
-  });
 }

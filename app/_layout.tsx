@@ -6,6 +6,7 @@ import 'react-native-reanimated';
 import HostedGate from "@/components/HostedGate";
 import { FlightChangeAlerts } from "@/components/FlightChangeAlerts";
 import { cloudBuild } from "@/services/hostedSession";
+import { TimeDisplayProvider } from "@/services/TimeDisplayProvider";
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
@@ -25,7 +26,9 @@ export default function RootLayout() {
 
   return (
           <GestureHandlerRootView style={{flex:1}}>
-            {cloudBuild() ? <HostedGate><RootLayoutNav /></HostedGate> : <RootLayoutNav />}
+            <TimeDisplayProvider>
+              {cloudBuild() ? <HostedGate><RootLayoutNav /></HostedGate> : <RootLayoutNav />}
+            </TimeDisplayProvider>
           </GestureHandlerRootView>
   );
 }

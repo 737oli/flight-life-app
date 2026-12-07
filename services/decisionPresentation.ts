@@ -3,6 +3,7 @@ import type {
   StayVsHomeChoice,
   StayVsHomeDecision,
 } from "@/services/backendApi";
+import { providerClock, type TimeMode } from "./timeDisplay";
 
 export const isDecisionCandidateDay = (day: ScheduleDay) =>
   day.kind !== "off_day" && day.kind !== "missing_roster" && day.duty !== null;
@@ -37,7 +38,7 @@ export const recommendationLabel = (decision: StayVsHomeDecision) => {
   return `${prefix}: ${choiceLabel(decision.recommendation)}`;
 };
 
-export const decisionReasoningItems = (decision: StayVsHomeDecision) => {
+export const decisionReasoningItems = (decision: StayVsHomeDecision, mode: TimeMode = "utc") => {
   const reasoning = decision.reasoning;
   const items: string[] = [];
 
@@ -46,7 +47,9 @@ export const decisionReasoningItems = (decision: StayVsHomeDecision) => {
   }
   if (reasoning.next_duty_date && reasoning.next_duty_start) {
     items.push(
-      `Next duty: ${formatDisplayDate(reasoning.next_duty_date)} at ${formatIsoTime(reasoning.next_duty_start)}`
+      `Next duty: ${formatDisplayDate(reasoning.next_duty_date)} · ${providerClock(
+        reasoning.next_duty_start, mode, reasoning.next_duty_timezone, reasoning.next_duty_date,
+      )}`
     );
   }
   if (typeof reasoning.time_between_duties_minutes === "number") {
@@ -115,20 +118,6 @@ export const formatDisplayDate = (isoDate: string) =>
     month: "short",
     day: "numeric",
   });
-
-export const formatIsoTime = (isoDateTime: string) => {
-  const parsed = new Date(isoDateTime);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoDateTime;
-  }
-  if (isoDateTime.endsWith("Z")) {
-    return `${isoDateTime.slice(11, 16)} UTC`;
-  }
-  return parsed.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};
 
 export const formatMinutes = (minutes: number) => {
   const hours = Math.floor(minutes / 60);

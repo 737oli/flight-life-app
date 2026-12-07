@@ -1,11 +1,13 @@
-import { BedDouble, CarFront, ChevronRight, CloudSun, MapPin, Phone, RefreshCw, Wallet, X } from "lucide-react-native";
+import { BedDouble, CarFront, ChevronRight, Clock, CloudSun, MapPin, Phone, RefreshCw, Wallet, X } from "lucide-react-native";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Colors from "@/constants/Colors";
-import { fetchLayover, type LayoverDetail, type LayoverPreview, type ScheduleDay } from "@/services/backendApi";
+import { fetchLayover, type LayoverDetail, type LayoverPreview } from "@/services/backendApi";
 import { formatDisplayDate } from "@/services/decisionPresentation";
-import { hotelWeatherLabel, layoverClock } from "@/services/layoverPresentation";
+import { hotelWeatherLabel, type OvernightStay } from "@/services/layoverPresentation";
+import { useTimeDisplay } from "@/services/TimeDisplayProvider";
+import { displayTime } from "@/services/timeDisplay";
 import { styles as dashboard } from "./flightDashboardStyles";
 
 const palette = Colors.light;
@@ -34,47 +36,43 @@ function HotelCallTitle({ name, phone }: { name: string; phone: string }) {
   );
 }
 
-export function LayoverPickup({ plan }: { plan: LayoverPreview }) {
-  const pickup = layoverClock(plan.pickup_at, plan.timezone, true);
-  if (!pickup) return null;
-  return <View style={[styles.line, styles.pickupReminder]}>
-    <CarFront color={palette.tint} size={16} />
-    <Text style={styles.strong}>Hotel pickup {pickup}{plan.timezone === "UTC" ? "" : " local"}</Text>
-  </View>;
-}
-
-export function LayoverReference({ plan, onPress }: { plan: LayoverPreview; onPress: () => void }) {
-  const pickup = layoverClock(plan.pickup_at, plan.timezone, true);
+export function LayoverReference({ plan, onPress, style }: {
+  plan: LayoverPreview; onPress: () => void; style?: StyleProp<ViewStyle>;
+}) {
+  const { mode } = useTimeDisplay();
+  const pickup = plan.show_pickup === false ? null : displayTime(plan.pickup_at, mode, { zone: plan.timezone, day: true });
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Open ${plan.station} layover`}
-      style={styles.reference} onPress={onPress}>
+      style={[styles.reference, style]} onPress={onPress}>
       <BedDouble color={palette.tint} size={19} />
       <View style={styles.grow}>
         <Text style={styles.eyebrow}>Overnight · {plan.station}</Text>
         <Text style={styles.strong}>{plan.hotel_name ?? `Hotel ${plan.hotel_ref}`}</Text>
-        {pickup && <Text style={styles.muted}>Pickup {pickup}{plan.timezone === "UTC" ? "" : " local"}</Text>}
+        {pickup && <Text style={styles.muted}>Pickup {pickup}</Text>}
       </View>
       <ChevronRight color={palette.tint} size={17} />
     </Pressable>
   );
 }
 
-export function LayoverModal({ day, onClose }: { day: ScheduleDay; onClose: () => void }) {
+export function LayoverModal({ stay, onClose }: { stay: OvernightStay; onClose: () => void }) {
+  const { mode } = useTimeDisplay();
+  const { arrivalDay } = stay;
   const [detail, setDetail] = useState<LayoverDetail | null>(null);
   const [error, setError] = useState(false);
   const [revision, retry] = useState(0);
   useEffect(() => {
     let active = true;
-    fetchLayover(day.date).then(result => { if (active) setDetail(result); })
+    fetchLayover(arrivalDay).then(result => { if (active) setDetail(result); })
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  }, [day.date, revision]);
+  }, [arrivalDay, revision]);
 
-  const plan = detail ?? day.layover;
-  if (!plan) return null;
+  const plan = detail ?? stay.plan;
   const { timezone } = plan;
-  const pickup = layoverClock(plan.pickup_at, timezone, true);
-  const arrival = layoverClock(detail?.to_hotel?.eta_at ?? null, timezone, true);
+  const pickup = displayTime(plan.pickup_at, mode, { zone: timezone, day: true });
+  const arrival = displayTime(detail?.to_hotel?.eta_at, mode, { zone: timezone, day: true });
+  const alcoholCutoff = displayTime(detail?.alcohol_cutoff_at, mode, { zone: timezone, day: true });
   const location = detail?.hotel_location;
   const rates = detail?.daggeld;
   const address = location?.address ?? null;
@@ -95,7 +93,7 @@ export function LayoverModal({ day, onClose }: { day: ScheduleDay; onClose: () =
             ) : (
               <Text accessibilityRole="header" style={dashboard.modalTitle}>{hotelName}</Text>
             )}
-            <Text style={dashboard.modalSubtitle}>{formatDisplayDate(day.date)} · {timezone === "UTC" ? "UTC" : "Hotel local time"}</Text>
+            <Text style={dashboard.modalSubtitle}>{formatDisplayDate(arrivalDay)}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Close layover details" onPress={onClose} style={styles.button}>
             <X color={palette.text} size={22} />
@@ -174,7 +172,7 @@ export function LayoverModal({ day, onClose }: { day: ScheduleDay; onClose: () =
                         ].filter(Boolean).join(" · ") || "—"}</Text>
                         {weather?.wind_gusts_kmh != null && weather.wind_gusts_kmh >= 40 &&
                           <Text style={styles.muted}>Gusts {Math.round(weather.wind_gusts_kmh)} km/h</Text>}
-                        {weather?.fetched_at && <Text style={styles.muted}>Updated {layoverClock(weather.fetched_at, timezone, true)}</Text>}
+                        {weather?.fetched_at && <Text style={styles.muted}>Updated {displayTime(weather.fetched_at, mode, { device: true, day: true })}</Text>}
                       </View>;
                     })}
                   </View>
@@ -200,6 +198,18 @@ export function LayoverModal({ day, onClose }: { day: ScheduleDay; onClose: () =
                 </> : <Text style={styles.muted}>Daggeld estimate unavailable</Text>}
               </View>
             </>
+          )}
+          {detail && (
+            <View style={styles.section}>
+              <View style={styles.line}>
+                <Clock color={palette.tint} size={17} />
+                <Text style={[styles.heading, styles.grow]}>Alcohol cutoff</Text>
+                <Text style={styles.strong}>{alcoholCutoff ?? "Unavailable"}</Text>
+              </View>
+              {alcoholCutoff && <Text style={styles.muted}>
+                10h before planned check-in
+              </Text>}
+            </View>
           )}
         </ScrollView>
       </SafeAreaView>
@@ -231,7 +241,8 @@ function TaxiRow({ title, basis, taxi, loading }: {
 
 const styles = StyleSheet.create({
   reference: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 52, borderWidth: 1,
-    borderColor: palette.border, backgroundColor: palette.background, borderRadius: 8, padding: 9, marginTop: 8 },
+    borderColor: palette.border, backgroundColor: palette.background, borderRadius: 8, padding: 12,
+    marginHorizontal: 12, marginBottom: 10 },
   grow: { flex: 1, minWidth: 0 },
   hotelCallTitle: { alignSelf: "flex-start", maxWidth: "100%", minHeight: 44, justifyContent: "center" },
   eyebrow: { color: palette.tint, fontWeight: "700", fontSize: 13 },
@@ -241,7 +252,6 @@ const styles = StyleSheet.create({
   divided: { borderLeftWidth: 1, borderLeftColor: palette.border, paddingLeft: 10 },
   keyTime: { color: palette.text, fontSize: 18, fontWeight: "800", fontVariant: ["tabular-nums"] },
   pickupTime: { color: palette.tint, fontSize: 18, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  pickupReminder: { marginVertical: 6 },
   line: { flexDirection: "row", alignItems: "center", gap: 7 },
   section: { borderTopWidth: 1, borderTopColor: palette.border, paddingTop: 9, gap: 6 },
   heading: { color: palette.text, fontSize: 16, fontWeight: "800" },

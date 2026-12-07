@@ -1,4 +1,5 @@
 import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
+import { useTimeDisplay } from "@/services/TimeDisplayProvider";
 import Colors from "@/constants/Colors";
 import { AiAdvisorPanel } from "@/components/AiAdvisorPanel";
 import {
@@ -375,7 +376,8 @@ function StatusBadge({ decision }: { decision: StayVsHomeDecision }) {
 }
 
 function ReasoningList({ decision }: { decision: StayVsHomeDecision }) {
-  const reasoningItems = decisionReasoningItems(decision);
+  const { mode } = useTimeDisplay();
+  const reasoningItems = decisionReasoningItems(decision, mode);
 
   if (reasoningItems.length === 0) {
     return null;

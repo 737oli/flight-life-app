@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { briefFor, FlightDetailModal, type FlightSelection, type OperationState } from "./FlightDetailModal";
 import { readOperations } from "@/services/flightChangeMonitor";
 
-export function SelectedFlightDetail({ day, flight, focusTurnaround, onClose }: FlightSelection & { onClose: () => void }) {
+export function SelectedFlightDetail({ day, flight, mode, onClose }: FlightSelection & { onClose: () => void }) {
   const [revision, refresh] = useState(0);
   const [states, setStates] = useState<Record<number, OperationState>>({});
   useEffect(() => {
@@ -18,7 +18,7 @@ export function SelectedFlightDetail({ day, flight, focusTurnaround, onClose }: 
     }
     return () => { active = false; };
   }, [flight, revision]);
-  return <FlightDetailModal visible selection={{ day, flight, focusTurnaround }} canLoadOperations onClose={onClose}
+  return <FlightDetailModal visible selection={{ day, flight, mode }} canLoadOperations onClose={onClose}
     brief={briefFor(day, flight, states, {}, false)} operationState={states[flight.flight_leg_id ?? -1]}
     onRefresh={() => refresh(n => n + 1)} />;
 }

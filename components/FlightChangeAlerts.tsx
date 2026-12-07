@@ -6,17 +6,15 @@ import { formatFlightTimingDelta } from "@/services/flightChanges";
 import type { FlightSelection } from "./FlightDetailModal";
 import { SelectedFlightDetail } from "./SelectedFlightDetail";
 import Colors from "@/constants/Colors";
+import { useTimeDisplay } from "@/services/TimeDisplayProvider";
+import { displayTime } from "@/services/timeDisplay";
 
 function foreground() {
   return AppState.currentState !== "inactive" && AppState.currentState !== "background" &&
     (typeof document === "undefined" || !document.hidden);
 }
-function display(value: string, operatingDate: string) {
-  if (!/^\d{4}-\d\d-\d\dT/.test(value)) return value;
-  const date = value.slice(0,10);
-  return (date === operatingDate ? "" : date + " ") + value.slice(11,16) + " UTC";
-}
 export function FlightChangeAlerts() {
+  const { mode } = useTimeDisplay();
   const notice = useSyncExternalStore(subscribeChanges, currentNotice, () => null);
   const [detail, setDetail] = useState<FlightSelection | null>(null);
   const [error, setError] = useState(false);
@@ -58,9 +56,12 @@ export function FlightChangeAlerts() {
         <Text accessibilityRole="header" style={s.title}>Changes to {notice.record.number}</Text>
         <Text style={s.meta}>{notice.record.route} · {notice.record.date}</Text>
         {notice.changes.map(c => {
-          const delta = c.field === "TOBT" || c.field === "CTOT" ? formatFlightTimingDelta(c.before, c.after) : null;
-          const revision = (c.before ? display(c.before, notice.record.date) + " → " : "Newly assigned ") +
-            display(c.after, notice.record.date);
+          const timed = c.field === "TOBT" || c.field === "CTOT";
+          const delta = timed ? formatFlightTimingDelta(c.before, c.after) : null;
+          const display = (value: string) => timed
+            ? displayTime(value, mode, { zone: notice.record.zone, rosterDate: notice.record.date }) ?? value
+            : value;
+          const revision = (c.before ? display(c.before) + " → " : "Newly assigned ") + display(c.after);
           return <View key={c.field} style={s.row}>
             <Text style={s.label}>{c.field}</Text>
             <Text accessibilityLabel={delta ? `${revision}, ${delta.text.slice(1).replace("'", " minutes")} ${delta.direction}` : undefined}>

@@ -8,6 +8,7 @@ import {
   type SharedRosterRefresh,
 } from "@/services/backendApi";
 import { formatImportTimestamp, formatWarning } from "@/services/importHistoryPresentation";
+import { useTimeDisplay } from "@/services/TimeDisplayProvider";
 import { refreshRoster, useRosterSyncStatus } from "@/services/sharedRosterSync";
 import { FileDown } from "lucide-react-native";
 import { useRef, useState } from "react";
@@ -22,6 +23,7 @@ import {
 } from "react-native";
 
 export function DutyImport({ baseUrl }: { baseUrl: string }) {
+  const { mode } = useTimeDisplay();
   const [visible, setVisible] = useState(false);
   const [source, setSource] = useState<RosterSource>();
   const [preview, setPreview] = useState<SharedRosterPreview>();
@@ -84,7 +86,7 @@ export function DutyImport({ baseUrl }: { baseUrl: string }) {
             <Text accessibilityRole="header" style={styles.title}>Import Duty</Text>
             <ScrollView contentContainerStyle={styles.body}>
               {lastRefresh && (
-                <Text style={styles.resultMeta}>Last imported {formatImportTimestamp(lastRefresh, "local")}</Text>
+                <Text style={styles.resultMeta}>Last imported {formatImportTimestamp(lastRefresh, mode)}</Text>
               )}
               {loading && (
                 <View style={styles.row} accessibilityLiveRegion="polite">

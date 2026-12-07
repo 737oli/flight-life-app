@@ -3,7 +3,7 @@ import type { FlightOperationsResponse } from "./backendApi";
 const fields = ["Stand", "Registration", "Type", "TOBT", "CTOT"] as const;
 type Field = typeof fields[number];
 type Values = Partial<Record<Field, string>>;
-type Checked = { key: string; id: number; date: string; day: string; expires: number; number: string; route: string; seen: Values };
+type Checked = { key: string; id: number; date: string; day: string; expires: number; number: string; route: string; zone?: string | null; seen: Values };
 export type Notice = {record: Checked; changes: {field: Field; before?: string; after: string}[]};
 
 export function formatFlightTimingDelta(before: string | undefined, after: string) {
@@ -55,9 +55,10 @@ export class FlightChanges {
     });
     if (!this.checked.has(key)) {
       if (openedDay) this.checked.set(key, {key, id:data.flight_leg_id, date:f.departure_date, day:openedDay,
-        expires, number:f.flight_number, route:f.dep_airport + " → " + f.arr_airport, seen:values});
+        expires, number:f.flight_number, route:f.dep_airport + " → " + f.arr_airport, zone:f.departure_timezone, seen:values});
       return;
     }
+    if (f.departure_timezone) this.checked.get(key)!.zone = f.departure_timezone;
     this.latest.set(key, {...this.latest.get(key), ...values});
     this.pending.add(key);
     this.advance();

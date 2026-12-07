@@ -1,4 +1,5 @@
 import type { ProviderReadiness, SystemReadinessResponse } from "@/services/backendApi";
+import { displayTime, type TimeMode } from "./timeDisplay";
 
 export type ReadinessTone = "success" | "warning" | "neutral";
 
@@ -18,7 +19,7 @@ export type SystemReadinessModel = {
 };
 
 export const buildSystemReadinessModel = (
-  response: SystemReadinessResponse | null
+  response: SystemReadinessResponse | null, mode: TimeMode = "utc",
 ): SystemReadinessModel | null => {
   if (!response) {
     return null;
@@ -26,7 +27,7 @@ export const buildSystemReadinessModel = (
 
   return {
     titleLabel: response.readiness === "ready" ? "Operational readiness ready" : "Operational readiness needs attention",
-    generatedAtLabel: formatGeneratedAt(response.generated_at),
+    generatedAtLabel: displayTime(response.generated_at, mode, { device: true }),
     providers: response.providers.map(buildProviderReadinessModel),
     needsAttention: response.readiness !== "ready",
   };
@@ -68,7 +69,6 @@ const providerStatusLabel = (status: string) => {
       return status.replace(/_/g, " ");
   }
 };
-
 const formatMissingInput = (input: string) => {
   switch (input) {
     case "home_coordinates":
@@ -76,18 +76,4 @@ const formatMissingInput = (input: string) => {
     default:
       return input;
   }
-};
-
-const formatGeneratedAt = (value: string | null | undefined) => {
-  if (!value) {
-    return null;
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return null;
-  }
-  return parsed.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 };

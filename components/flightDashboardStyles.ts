@@ -154,23 +154,6 @@ export const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "800",
   },
-  sectionHeader: {
-    alignItems: "flex-start",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    color: Colors.light.text,
-    fontSize: 20,
-    fontWeight: "700",
-  },
-  sectionMeta: {
-    color: Colors.light.secondary,
-    fontSize: 12,
-    fontWeight: "600",
-    marginTop: 5,
-  },
   dayCard: {
     backgroundColor: Colors.light.card,
     borderColor: Colors.light.border,
@@ -210,11 +193,14 @@ export const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 5,
+    flexShrink: 1,
   },
   timePillText: {
     color: Colors.light.secondary,
     fontSize: 12,
     fontWeight: "700",
+    flexShrink: 1,
+    textAlign: "right",
   },
   mutedText: {
     color: Colors.light.secondary,

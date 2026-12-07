@@ -4,6 +4,8 @@ import { LockKeyhole, LogIn, LogOut, RefreshCw } from "lucide-react-native";
 import { authRequest, checkSession, getAccess, getServerAccess, SESSION_KEY, signIn, signOut, subscribeAccess } from "@/services/hostedSession";
 import { CachedSchedule, loadScheduleCache } from "@/services/scheduleCache";
 import Colors from "@/constants/Colors";
+import { useTimeDisplay } from "@/services/TimeDisplayProvider";
+import { displayTime, dutyClock, rosterClock } from "@/services/timeDisplay";
 
 export default function HostedGate({children}: PropsWithChildren) {
   const access = useSyncExternalStore(subscribeAccess, getAccess, getServerAccess);
@@ -78,17 +80,20 @@ export function SignOutButton() {
 }
 
 function OfflineSchedule() {
+  const { mode } = useTimeDisplay();
   const [cache, setCache] = useState<CachedSchedule | null>(null);
   useEffect(() => { void loadScheduleCache().then(setCache); }, []);
   return <ScrollView contentContainerStyle={styles.page}>
     <Text style={styles.title}>Planned schedule</Text>
     <Text>Offline · live operations unavailable</Text>
     {cache ? <>
-      <Text>Last synced {new Date(cache.cachedAt).toLocaleString()}</Text>
+      <Text>Last synced {displayTime(cache.cachedAt, mode, { device: true, day: true })}</Text>
       {cache.schedule.days.map(d => <View key={d.date} style={styles.day}>
         <Text style={styles.date}>{d.weekday} {d.date}</Text>
-        <Text>{d.duty?.type ?? "No roster coverage"} {d.duty?.start} {d.duty?.end}</Text>
-        {d.flights.map(f => <Text key={f.sequence}>{f.flight_number} · {f.dep_airport} {f.scheduled_departure_time} → {f.arr_airport} {f.scheduled_arrival_time} UTC</Text>)}
+        <Text>{d.duty?.type ?? "No roster coverage"} {d.duty && `${dutyClock(d, "start", mode)} – ${dutyClock(d, "end", mode)}`}</Text>
+        {d.flights.map(f => <Text key={f.sequence}>{f.flight_number} · {f.dep_airport} {rosterClock(f.departure_at_utc,
+          f.scheduled_departure_time, mode, d.station_timezones?.[f.dep_airport], d.date)} → {f.arr_airport} {rosterClock(f.arrival_at_utc,
+          f.scheduled_arrival_time, mode, d.station_timezones?.[f.arr_airport], d.date)}</Text>)}
       </View>)}
     </> : <Text>No schedule saved on this device.</Text>}
     <Pressable accessibilityRole="button" style={styles.action} onPress={() => void checkSession()}><RefreshCw size={18} color={Colors.light.tint}/><Text>Reconnect</Text></Pressable>

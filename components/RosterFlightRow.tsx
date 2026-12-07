@@ -3,24 +3,25 @@ import { Text, TouchableOpacity, View } from "react-native";
 import { Plane } from "lucide-react-native";
 import Colors from "@/constants/Colors";
 import type { ScheduleFlight } from "@/services/backendApi";
-import { flightMovementLabel, formatRosterInstant } from "@/services/rosterPresentation";
-import { formatRosterTime } from "@/services/schedulePresentation";
+import { flightMovementLabel } from "@/services/rosterPresentation";
+import { rosterClock } from "@/services/timeDisplay";
+import { useTimeDisplay } from "@/services/TimeDisplayProvider";
 import { styles } from "./flightDashboardStyles";
 
-export function RosterFlightRow({ flight, onPress, rosterDate, highlighted, children }: {
+export function RosterFlightRow({ flight, onPress, rosterDate, stationTimezones, highlighted, children }: {
   flight: ScheduleFlight;
   onPress: () => void;
   rosterDate?: string;
+  stationTimezones?: Record<string, string>;
   highlighted?: boolean;
   children?: ReactNode;
 }) {
+  const { mode } = useTimeDisplay();
   const movement = flightMovementLabel(flight);
-  const departure = rosterDate && flight.departure_at_utc
-    ? formatRosterInstant(flight.departure_at_utc, rosterDate)
-    : formatRosterTime(flight.scheduled_departure_time);
-  const arrival = rosterDate && flight.arrival_at_utc
-    ? formatRosterInstant(flight.arrival_at_utc, rosterDate)
-    : formatRosterTime(flight.scheduled_arrival_time);
+  const departure = rosterClock(flight.departure_at_utc, flight.scheduled_departure_time, mode,
+    stationTimezones?.[flight.dep_airport], rosterDate);
+  const arrival = rosterClock(flight.arrival_at_utc, flight.scheduled_arrival_time, mode,
+    stationTimezones?.[flight.arr_airport], rosterDate);
   return (
     <TouchableOpacity accessibilityRole="button" onPress={onPress}
       style={[styles.flightRow, highlighted && { borderColor: Colors.light.tint }]}>

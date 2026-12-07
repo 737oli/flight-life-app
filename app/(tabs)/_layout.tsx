@@ -21,7 +21,7 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: Colors.light.tint,
-        headerShown: true,
+        headerShown: false,
         tabBarStyle: {
           paddingBottom: 8,
           paddingTop: 8,

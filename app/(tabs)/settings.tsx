@@ -16,7 +16,7 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react-native";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -51,6 +51,8 @@ import {
   ProviderReadinessModel,
 } from "@/services/readinessPresentation";
 import { clearScheduleCache } from "@/services/scheduleCache";
+import { useTimeDisplay } from "@/services/TimeDisplayProvider";
+import { displayTime, timeModeLabel } from "@/services/timeDisplay";
 
 type StatusDetails = {
   label: string;
@@ -97,6 +99,7 @@ const statusDetailsByStatus: Record<BackendHealthStatus, StatusDetails> = {
 };
 
 export default function SettingsScreen() {
+  const { mode, setMode, reset: resetTimeDisplay } = useTimeDisplay();
   const [apiUrl, setApiUrl] = useState(getBackendBaseUrl());
   const [status, setStatus] = useState<BackendHealthStatus>("idle");
   const [healthResult, setHealthResult] = useState<BackendHealthResult | null>(null);
@@ -173,16 +176,7 @@ export default function SettingsScreen() {
     }, [loadSystemReadinessForUrl])
   );
 
-  const checkedAtText = useMemo(() => {
-    if (!healthResult?.checkedAt) {
-      return null;
-    }
-
-    return new Date(healthResult.checkedAt).toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }, [healthResult?.checkedAt]);
+  const checkedAtText = displayTime(healthResult?.checkedAt, mode, { device: true });
 
   const checkConnection = useCallback(async () => {
     const normalizedUrl = normalizeBackendBaseUrl(apiUrl);
@@ -269,6 +263,7 @@ export default function SettingsScreen() {
         clearOperationSnapshots(),
         clearFlightChanges(),
         AsyncStorage.removeItem(IMPORT_TIMESTAMP_MODE_STORAGE_KEY),
+        resetTimeDisplay(),
       ]);
       setLocalDataClearConfirming(false);
       setLocalDataClearStatus("cleared");
@@ -277,13 +272,24 @@ export default function SettingsScreen() {
     } finally {
       setLocalDataClearing(false);
     }
-  }, []);
+  }, [resetTimeDisplay]);
 
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Text style={styles.title}>Settings</Text>
+        </View>
+        <View style={styles.panel}>
+          <Text accessibilityRole="header" style={styles.panelTitle}>Time display</Text>
+          <View style={styles.timeModeGroup}>
+            {(["utc", "local"] as const).map(value => (
+              <TouchableOpacity key={value} accessibilityRole="radio" accessibilityState={{ checked: mode === value }}
+                onPress={() => setMode(value)} style={[styles.timeModeOption, mode === value && styles.timeModeSelected]}>
+                <Text style={[styles.label, mode === value && styles.timeModeSelectedText]}>{timeModeLabel(value)}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
         <DutyImport baseUrl={apiUrl} />
 
@@ -581,7 +587,8 @@ function SystemReadinessSection({
   onRefresh: () => void;
   readiness: SystemReadinessResponse | null;
 }) {
-  const model = buildSystemReadinessModel(readiness);
+  const { mode } = useTimeDisplay();
+  const model = buildSystemReadinessModel(readiness, mode);
   const HeaderIcon = model ? (model.needsAttention ? AlertCircle : CheckCircle2) : RefreshCw;
   const headerIconColor = model
     ? model.needsAttention
@@ -699,6 +706,10 @@ const parsePreferenceDraft = (draft: PreferenceDraft) => {
 };
 
 const styles = StyleSheet.create({
+  timeModeGroup: { flexDirection: "row", borderColor: Colors.light.border, borderWidth: 1, borderRadius: 8, overflow: "hidden" },
+  timeModeOption: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  timeModeSelected: { backgroundColor: Colors.light.tint },
+  timeModeSelectedText: { color: "#fff" },
   container: {
     flex: 1,
     backgroundColor: Colors.light.background,
