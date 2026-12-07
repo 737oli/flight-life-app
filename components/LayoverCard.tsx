@@ -9,6 +9,7 @@ import { hotelWeatherLabel, type OvernightStay } from "@/services/layoverPresent
 import { useTimeDisplay } from "@/services/TimeDisplayProvider";
 import { displayTime } from "@/services/timeDisplay";
 import { styles as dashboard } from "./flightDashboardStyles";
+import { DaggeldDetail, daggeldEuroTotal } from "./DaggeldDetail";
 
 const palette = Colors.light;
 
@@ -61,6 +62,7 @@ export function LayoverModal({ stay, onClose }: { stay: OvernightStay; onClose: 
   const [detail, setDetail] = useState<LayoverDetail | null>(null);
   const [error, setError] = useState(false);
   const [revision, retry] = useState(0);
+  const [showDaggeld, setShowDaggeld] = useState(false);
   useEffect(() => {
     let active = true;
     fetchLayover(arrivalDay).then(result => { if (active) setDetail(result); })
@@ -74,7 +76,8 @@ export function LayoverModal({ stay, onClose }: { stay: OvernightStay; onClose: 
   const arrival = displayTime(detail?.to_hotel?.eta_at, mode, { zone: timezone, day: true });
   const alcoholCutoff = displayTime(detail?.alcohol_cutoff_at, mode, { zone: timezone, day: true });
   const location = detail?.hotel_location;
-  const rates = detail?.daggeld;
+  const euroTotal = daggeldEuroTotal(detail?.daggeld ?? null);
+  const backToHotel = () => setShowDaggeld(false);
   const address = location?.address ?? null;
   const phone = plan.hotel_phone?.replace(/[^+\d]/g, "");
   const hotelName = plan.hotel_name ?? `Hotel ${plan.hotel_ref}`;
@@ -83,8 +86,10 @@ export function LayoverModal({ stay, onClose }: { stay: OvernightStay; onClose: 
     ? `https://maps.apple.com/?ll=${location.latitude},${location.longitude}&q=${encodeURIComponent(plan.hotel_name ?? address ?? plan.station)}`
     : plan.hotel_name ? `https://maps.apple.com/?q=${encodeURIComponent(`${plan.hotel_name} ${plan.station}`)}` : null;
   return (
-    <Modal animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet" visible>
+    <Modal animationType="slide" onRequestClose={showDaggeld ? backToHotel : onClose} presentationStyle="pageSheet" visible>
       <SafeAreaView style={dashboard.modalContainer}>
+        {showDaggeld && detail && <DaggeldDetail detail={detail} arrivalDay={arrivalDay} onBack={backToHotel} />}
+        <View style={showDaggeld ? styles.hidden : styles.grow}>
         <View style={[dashboard.modalHeader, dashboard.flightModalHeader]}>
           <View style={dashboard.modalTitleGroup}>
             <Text style={styles.eyebrow}>Overnight · {plan.station}</Text>
@@ -181,21 +186,13 @@ export function LayoverModal({ stay, onClose }: { stay: OvernightStay; onClose: 
                   ? <Text style={styles.muted}>Open-Meteo forecast</Text> : null}
               </View>
               <View style={styles.section}>
-                <View style={styles.line}>
-                  <Wallet color={palette.tint} size={17} /><Text style={[styles.heading, styles.grow]}>Estimated daggeld</Text>
-                  {rates?.total != null && <Text style={styles.strong}>{rates.total} {rates.currency}</Text>}
-                </View>
-                {rates ? <>
-                  <View style={styles.line}>
-                    <Text style={[styles.muted, styles.grow]}>Sundries · {rates.sundries_percent}% · {Math.floor(rates.stay_minutes / 60)}h {rates.stay_minutes % 60}m on/off blocks</Text>
-                    <Text style={styles.strong}>{rates.sundries} {rates.currency}</Text>
-                  </View>
-                  {rates.meals?.map(meal => <View style={styles.line} key={meal.kind}>
-                    <Text style={[styles.muted, styles.grow]}>{meal.kind === "lunch" ? "Lunch" : "Dinner"} × {meal.count}</Text>
-                    <Text style={styles.strong}>{meal.amount == null ? "Rate not loaded" : `${meal.amount} ${rates.currency}`}</Text>
-                  </View>)}
-                  <Text style={styles.muted}>{rates.source === "demo" ? "Demo rates" : `Rate table · ${rates.effective_from}`}</Text>
-                </> : <Text style={styles.muted}>Daggeld estimate unavailable</Text>}
+                <Pressable accessibilityRole="button" accessibilityLabel={`Open daggeld details, ${euroTotal ?? "euro total unavailable"}`}
+                  style={styles.daggeld} onPress={() => setShowDaggeld(true)}>
+                  <Wallet color={palette.tint} size={17} />
+                  <Text style={[styles.heading, styles.grow]}>Daggeld</Text>
+                  <Text style={styles.heading}>{euroTotal ?? "—"}</Text>
+                  <ChevronRight color={palette.tint} size={17} />
+                </Pressable>
               </View>
             </>
           )}
@@ -212,6 +209,7 @@ export function LayoverModal({ stay, onClose }: { stay: OvernightStay; onClose: 
             </View>
           )}
         </ScrollView>
+        </View>
       </SafeAreaView>
     </Modal>
   );
@@ -244,6 +242,9 @@ const styles = StyleSheet.create({
     borderColor: palette.border, backgroundColor: palette.background, borderRadius: 8, padding: 12,
     marginHorizontal: 12, marginBottom: 10 },
   grow: { flex: 1, minWidth: 0 },
+  hidden: { display: "none" },
+  daggeld: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, padding: 10,
+    backgroundColor: palette.card, borderRadius: 8, borderColor: palette.border, borderWidth: 1 },
   hotelCallTitle: { alignSelf: "flex-start", maxWidth: "100%", minHeight: 44, justifyContent: "center" },
   eyebrow: { color: palette.tint, fontWeight: "700", fontSize: 13 },
   content: { padding: 16, paddingBottom: 36, gap: 12 },

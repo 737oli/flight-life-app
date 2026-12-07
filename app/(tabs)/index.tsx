@@ -40,6 +40,7 @@ import { useTimeDisplay } from "@/services/TimeDisplayProvider";
 import { displayTime, dutyClock, providerClock, rosterClock } from "@/services/timeDisplay";
 import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
 import { amsterdamIsoDate } from "@/services/decisionSchedule";
+import { isOperationsDay, sameDayFlights } from "@/services/operationsDay";
 import { loadScheduleCache, saveScheduleCache } from "@/services/scheduleCache";
 import { useIsFocused } from "@react-navigation/native";
 import { router } from "expo-router";
@@ -152,13 +153,9 @@ export default function TodayScreen() {
   const latestLoad = useRef(0);
   const pendingOps = useRef(new Set<number>());
   const lastOpsFetch = useRef(new Map<number, number>());
-  const loadSchedule = useCallback(async (asRefresh = false) => {
+  const loadSchedule = useCallback(async () => {
     const requestId = ++latestLoad.current;
     setToday(amsterdamIsoDate());
-    if (asRefresh) {
-      setRefreshing(true);
-    }
-
     try {
       const cache = await loadScheduleCache();
       if (requestId !== latestLoad.current) return;
@@ -198,6 +195,7 @@ export default function TodayScreen() {
       } else {
         clearDecisionSummaries();
       }
+      return response;
     } catch (error) {
       const cache = await loadScheduleCache().catch(() => null);
       if (requestId !== latestLoad.current) return;
@@ -221,7 +219,6 @@ export default function TodayScreen() {
     } finally {
       if (requestId === latestLoad.current) {
         setLoading(false);
-        setRefreshing(false);
       }
     }
   }, [clearDecisionSummaries, loadDecisionSummaries]);
@@ -232,8 +229,8 @@ export default function TodayScreen() {
         return;
       }
 
-      if (pendingOps.current.has(flightLegId) ||
-          (!force && Date.now() - (lastOpsFetch.current.get(flightLegId) ?? 0) < 55_000)) {
+      if (!force && (pendingOps.current.has(flightLegId) ||
+          Date.now() - (lastOpsFetch.current.get(flightLegId) ?? 0) < 55_000)) {
         return;
       }
       const requestId = latestLoad.current;
@@ -285,6 +282,19 @@ export default function TodayScreen() {
     []
   );
 
+  const refreshDashboard = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const response = await loadSchedule();
+      if (response?.status === "ok") {
+        await Promise.all(sameDayFlights(dashboardDutyDays(response.days), Date.now())
+          .map(({ flight }) => loadOperations(flight.flight_leg_id, true)));
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadSchedule, loadOperations]);
+
   useEffect(() => {
     if (focused) {
       void loadSchedule();
@@ -306,10 +316,11 @@ export default function TodayScreen() {
     [dutyDays, focused, source, opsClock]
   );
   useEffect(() => {
+    const today = amsterdamIsoDate(new Date(opsClock));
     setOperationStates(states => {
       const expired = Object.entries(states).filter(([, state]) => {
         const departure = state.data?.scheduled.departure_at;
-        return state.data?.live && departure && Date.parse(departure) < opsClock;
+        return state.data?.live && departure && !isOperationsDay(departure, today);
       });
       if (!expired.length) return states;
       const revised = { ...states };
@@ -319,10 +330,10 @@ export default function TodayScreen() {
   }, [opsClock]);
 
   useEffect(() => {
-    if (nextOperationalFlight?.flight.flight_leg_id) {
+    if (!refreshing && nextOperationalFlight?.flight.flight_leg_id) {
       loadOperations(nextOperationalFlight.flight.flight_leg_id);
     }
-  }, [loadOperations, nextOperationalFlight, opsClock]);
+  }, [loadOperations, nextOperationalFlight, opsClock, refreshing]);
 
   const handleFlightPress = useCallback(
     (day: ScheduleDay, flight: ScheduleFlight, mode?: FlightSelection["mode"]) => {
@@ -347,12 +358,19 @@ export default function TodayScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => loadSchedule(true)} />
+          <RefreshControl refreshing={refreshing} onRefresh={refreshDashboard} />
         }
       >
-        <View style={styles.header}>
-          <Text style={styles.title}>Today</Text>
-          {today && <Text style={styles.date}>{formatLongDate(new Date(`${today}T12:00:00`))}</Text>}
+        <View style={[styles.header, { flexDirection: "row", alignItems: "center", gap: 8 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>Today</Text>
+            {today && <Text style={styles.date}>{formatLongDate(new Date(`${today}T12:00:00`))}</Text>}
+          </View>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh dashboard" disabled={refreshing}
+            style={styles.iconButton} onPress={refreshDashboard}>
+            {refreshing ? <ActivityIndicator size="small" color={Colors.light.tint} />
+              : <RefreshCw size={18} color={Colors.light.tint} />}
+          </TouchableOpacity>
         </View>
 
         {source === "cache" && (
@@ -869,42 +887,9 @@ const decisionColor = (choice: StayVsHomeDecision["recommendation"]) =>
   choice === "go_home" ? Colors.light.success : Colors.light.tint;
 
 const findNextOperationalFlight = (days: ScheduleDay[], now: number): FlightSelection | null => {
-  const candidates = days
-    .flatMap((day) =>
-      day.flights.map((flight) => ({
-        day,
-        flight,
-        departureAt: flight.operations_departure_at || flight.departure_at_utc
-          ? new Date((flight.operations_departure_at || flight.departure_at_utc)!)
-          : scheduledDepartureAt(day.date, flight.scheduled_departure_time),
-      }))
-    )
-    .filter((candidate) => {
-      if (!candidate.flight.flight_leg_id || !candidate.departureAt) {
-        return false;
-      }
-      const minutesUntilDeparture = (candidate.departureAt.getTime() - now) / 60000;
-      return minutesUntilDeparture >= 0 && minutesUntilDeparture <= 90;
-    })
-    .sort((left, right) => {
-      if (!left.departureAt || !right.departureAt) {
-        return 0;
-      }
-      return left.departureAt.getTime() - right.departureAt.getTime();
-    });
-
-  return candidates.length > 0 ? { day: candidates[0].day, flight: candidates[0].flight } : null;
-};
-
-const scheduledDepartureAt = (isoDate: string, hhmm: string | null | undefined) => {
-  if (!hhmm || !/^\d{4}$/.test(hhmm)) {
-    return null;
-  }
-  const hours = Number(hhmm.slice(0, 2));
-  const minutes = Number(hhmm.slice(2));
-  const departure = new Date(`${isoDate}T00:00:00`);
-  departure.setHours(hours, minutes, 0, 0);
-  return departure;
+  return sameDayFlights(days, now)
+    .filter(({ departureAt }) => departureAt >= now)
+    .sort((left, right) => left.departureAt - right.departureAt)[0] ?? null;
 };
 
 async function scheduleSnapshots(schedule: NextSevenDaysSchedule) {

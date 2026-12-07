@@ -77,7 +77,8 @@ function FullFlightDetail({
   const transportMode = annotation?.crew_transport;
   const inlineLeave = Boolean(annotation?.parking_position && (transportMode === "bus" || transportMode === "walk"));
   const leaveTime = rosterClock(walking?.at, walking?.time, mode, departureZone, day?.date);
-  const leaveCountdown = visible && operations?.eligibility === "eligible" && walking?.at ? (
+  const leaveCountdown = visible && operations?.eligibility === "eligible" &&
+    (operations.minutes_until_departure ?? -1) >= 0 && walking?.at ? (
     <DepartureCountdown until={walking.at} mode="transport" />
   ) : null;
   return (
@@ -170,7 +171,7 @@ function FullFlightDetail({
                 <OperationsContext annotation={annotation} operations={operations} />
               </View>
             ) : (
-              <Text style={styles.detailMuted}>Live operations are loaded for flights in the 90-minute window.</Text>
+              <Text style={styles.detailMuted}>Live operations are available on the day of departure.</Text>
             )}
             {flight && <DepartureTargets annotation={annotation} flight={flight} scheduledDepartureAt={operations?.scheduled.departure_at}
               zone={departureZone} rosterDate={day?.date} />}
@@ -352,7 +353,8 @@ function OperationsContext({
   if (operations?.eligibility === "outside_window") {
     return (
       <Text style={styles.detailMuted}>
-        Live enrichment opens {operations.operations_window_minutes} min before departure.
+        {operations.operations_window === "same_day" ? "Live operations are available on the day of departure (Amsterdam time)."
+          : `Live enrichment opens ${operations.operations_window_minutes} min before departure.`}
       </Text>
     );
   }

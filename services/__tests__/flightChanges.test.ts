@@ -57,3 +57,16 @@ it("restores acknowledged values but ignores missing, unavailable and expired ob
   expect(restored.notice).toBeNull();
   expect(restored.records()).toHaveLength(0);
 });
+
+it("tracks a checked flight earlier on its departure day, but not the night before or after departure", () => {
+  const changes = new FlightChanges();
+  const read = (stand: string, at: string) => changes.observe(ops(1, { parking_position: stand }), Date.parse(at), "2030-01-02");
+  read("B24", "2030-01-01T22:59Z");
+  expect(changes.records()).toHaveLength(0);
+  read("B24", "2030-01-01T23:00Z");
+  read("B93", "2030-01-02T06:00Z");
+  expect(changes.notice?.changes[0].after).toBe("B93");
+  read("C12", "2030-01-02T12:01Z");
+  expect(changes.notice).toBeNull();
+  expect(changes.records()).toHaveLength(0);
+});

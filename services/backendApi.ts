@@ -215,6 +215,8 @@ export type LayoverWeather = {
 export type LayoverDetail = LayoverPreview & {
   report_at: string | null;
   alcohol_cutoff_at?: string | null;
+  scheduled_on_blocks_at?: string | null;
+  scheduled_off_blocks_at?: string | null;
   plan_source?: "local_roster" | "duty_plan";
   off_duty_at: string | null;
   hotel_location: { map_id: string | null; address: string; latitude: number; longitude: number } | null;
@@ -229,6 +231,9 @@ export type LayoverDetail = LayoverPreview & {
     effective_from: string; source?: "demo";
     meals?: { kind: "lunch" | "dinner"; count: number; amount: string | null }[];
     total?: string | null;
+    total_eur?: string | null;
+    daily_rates?: Partial<Record<"lunch" | "dinner" | "sundries", string>>;
+    exchange_rate?: { eur_per_unit: string; date: string; source: "ECB" | "Demo" } | null;
   } | null;
 };
 
@@ -350,6 +355,7 @@ export type FlightOperationsResponse = {
   status: "scheduled_only" | "ok" | "live_unavailable" | string;
   eligibility: "outside_window" | "eligible" | "not_eligible" | string;
   operations_window_minutes: number;
+  operations_window?: "same_day";
   minutes_until_departure: number | null;
   scheduled: OperationsScheduledFlight;
   walking_start: OperationsWalkingStart;
@@ -861,7 +867,7 @@ export const fetchFlightOperations = async (
   baseUrl?: string
 ): Promise<FlightOperationsResponse> => {
   const normalizedBaseUrl = await requestBaseUrl(baseUrl);
-  const response = await fetch(`${normalizedBaseUrl}/operations/flights/${flightLegId}`);
+  const response = await fetch(`${normalizedBaseUrl}/operations/flights/${flightLegId}`, { cache: "no-store" });
 
   if (!response.ok) {
     throw new BackendApiError(`Operations unavailable: HTTP ${response.status}`, {

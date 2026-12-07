@@ -45,6 +45,13 @@ export type CachedOperationSnapshot = OperationAnnotation & {
 };
 
 type OperationSnapshotStore = Record<string, CachedOperationSnapshot>;
+let snapshotWrites: Promise<void> = Promise.resolve();
+
+function queueSnapshotWrite(write: () => Promise<void>) {
+  const pending = snapshotWrites.then(write);
+  snapshotWrites = pending.catch(() => {});
+  return pending;
+}
 
 export const getOperationAnnotation = (
   operations: FlightOperationsResponse | null,
@@ -99,9 +106,11 @@ export const saveOperationSnapshot = async (
     ...annotation,
     source: "last_known",
   };
-  const snapshots = await loadOperationSnapshotStore();
-  snapshots[String(snapshot.flight_leg_id)] = snapshot;
-  await AsyncStorage.setItem(OPERATIONS_SNAPSHOT_CACHE_KEY, JSON.stringify(snapshots));
+  await queueSnapshotWrite(async () => {
+    const snapshots = await loadOperationSnapshotStore();
+    snapshots[String(snapshot.flight_leg_id)] = snapshot;
+    await AsyncStorage.setItem(OPERATIONS_SNAPSHOT_CACHE_KEY, JSON.stringify(snapshots));
+  });
   return snapshot;
 };
 
@@ -123,7 +132,7 @@ export const loadOperationSnapshots = async (
 };
 
 export const clearOperationSnapshots = async (): Promise<void> => {
-  await AsyncStorage.removeItem(OPERATIONS_SNAPSHOT_CACHE_KEY);
+  await queueSnapshotWrite(() => AsyncStorage.removeItem(OPERATIONS_SNAPSHOT_CACHE_KEY));
 };
 
 export const deriveDelayMinutes = (

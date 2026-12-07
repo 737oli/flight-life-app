@@ -1,4 +1,10 @@
 import type { FlightOperationsResponse } from "./backendApi";
+import { amsterdamIsoDate } from "./decisionSchedule";
+
+function stillUpcoming(departure: number, now: number) {
+  return Number.isFinite(departure) && departure >= now &&
+    amsterdamIsoDate(new Date(departure)) === amsterdamIsoDate(new Date(now));
+}
 
 const fields = ["Stand", "Registration", "Type", "TOBT", "CTOT"] as const;
 type Field = typeof fields[number];
@@ -31,10 +37,10 @@ export class FlightChanges {
   notice: Notice | null = null;
   records() { return [...this.checked.values()]; }
   restore(rows: Checked[], now: number) {
-    for (const r of rows) if (r?.seen && r.expires >= now && r.expires - now <= 90*60000) this.checked.set(r.key, r);
+    for (const r of rows) if (r?.seen && stillUpcoming(r.expires, now)) this.checked.set(r.key, r);
   }
   prune(now: number) {
-    for (const r of this.checked.values()) if (r.expires < now || r.expires - now > 90*60000) {
+    for (const r of this.checked.values()) if (!stillUpcoming(r.expires, now)) {
       this.checked.delete(r.key); this.latest.delete(r.key); this.pending.delete(r.key);
       if (this.notice?.record.key === r.key) this.notice = null;
     }
@@ -45,7 +51,7 @@ export class FlightChanges {
     const { scheduled: f, live } = data;
     const expires = Date.parse(f.departure_at ?? "");
     if (!live || data.status !== "ok" || data.eligibility !== "eligible" ||
-        !Number.isFinite(expires) || expires < now || expires-now > 90*60000) return;
+        !stillUpcoming(expires, now)) return;
     const key = data.flight_leg_id + ":" + f.departure_date;
     const values: Values = {};
     const raw = [live.parking_position, live.aircraft_registration, live.aircraft_type, live.tobt, live.ctot];
