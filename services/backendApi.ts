@@ -214,7 +214,8 @@ export type LayoverDetail = LayoverPreview & {
   plan_source?: "local_roster" | "duty_plan";
   off_duty_at: string | null;
   hotel_location: { map_id: string | null; address: string; latitude: number; longitude: number } | null;
-  location_confidence?: "verified" | null;
+  location_confidence?: "verified" | "matched" | null;
+  hotel_lookup_status?: "matched" | "unclear" | "not_found" | "unavailable";
   to_hotel: LayoverTaxi | null;
   to_airport: LayoverTaxi | null;
   return_warning?: { status: "tight" | "at_or_after_report"; margin_minutes: number; buffer_minutes: number } | null;

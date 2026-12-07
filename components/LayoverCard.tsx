@@ -119,7 +119,10 @@ export function LayoverModal({ day, onClose }: { day: ScheduleDay; onClose: () =
             <View style={styles.line}>
               <CarFront color={palette.tint} size={17} />
               <Text style={styles.heading}>Crew taxi</Text>
-              {(detail?.to_hotel || detail?.to_airport) && <Text style={styles.estimateBadge}>Estimated</Text>}
+              {(detail?.to_hotel || detail?.to_airport) && <Text style={styles.estimateBadge}>
+                {detail.to_hotel?.point_confidence === "terminal_area" || detail.to_airport?.point_confidence === "terminal_area"
+                  ? "Terminal estimate" : "Estimated"}
+              </Text>}
               <View style={styles.grow} />
               {detail && <Pressable accessibilityRole="button" accessibilityLabel="Refresh layover estimates" onPress={reload} style={styles.button}>
                 <RefreshCw color={palette.tint} size={16} />
@@ -140,13 +143,21 @@ export function LayoverModal({ day, onClose }: { day: ScheduleDay; onClose: () =
                       <MapPin color={palette.tint} size={15} /><Text style={styles.link}>{location ? "Open in Maps" : "Search Maps"}</Text>
                     </Pressable>
                   </View>
-                  {location?.map_id === "gdansk-mercure" && (
+                  {detail.hotel_lookup_status === "unclear" && <Text style={styles.muted}>Hotel match unclear. Add a verified pin in Settings.</Text>}
+                  {location?.map_id === "gdansk-mercure" ? (
                     <View style={styles.map}>
                       <Image accessibilityLabel="Map showing Gdańsk Airport and the Mercure hotel"
                         resizeMode="cover" source={require("./gdansk-layover-map.png")} style={styles.mapImage} />
                       <Text style={styles.credit}>© <Text accessibilityRole="link" onPress={() => { void Linking.openURL("https://www.openstreetmap.org/copyright").catch(() => {}); }}>OpenStreetMap contributors</Text> · OpenFreeMap</Text>
                     </View>
-                  )}
+                  ) : location && Math.abs(location.latitude) < 85 && Platform.OS === "web" ? (
+                    <View style={styles.map}>
+                      <iframe title={`Map of ${hotelName}`} src={hotelMapUrl(location.latitude, location.longitude)}
+                        loading="lazy" referrerPolicy="no-referrer" style={{ width: "100%", height: "100%", border: 0 }} />
+                    </View>
+                  ) : location && detail.location_confidence === "matched" ? (
+                    <Text style={styles.muted}>Location data © OpenStreetMap contributors</Text>
+                  ) : null}
                 </View>
               )}
               <View style={styles.section}>
@@ -189,6 +200,13 @@ export function LayoverModal({ day, onClose }: { day: ScheduleDay; onClose: () =
       </SafeAreaView>
     </Modal>
   );
+}
+
+function hotelMapUrl(latitude: number, longitude: number) {
+  const lngSpan = 0.008 / Math.max(0.25, Math.cos(latitude * Math.PI / 180));
+  const bbox = [Math.max(-180, longitude - lngSpan), Math.max(-85, latitude - 0.005),
+    Math.min(180, longitude + lngSpan), Math.min(85, latitude + 0.005)].join(",");
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${latitude},${longitude}`;
 }
 
 function TaxiRow({ title, basis, taxi, loading }: {
