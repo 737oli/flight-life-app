@@ -220,7 +220,12 @@ export type LayoverDetail = LayoverPreview & {
   to_airport: LayoverTaxi | null;
   return_warning?: { status: "tight" | "at_or_after_report"; margin_minutes: number; buffer_minutes: number } | null;
   weather: { arrival?: LayoverWeather; pickup?: LayoverWeather };
-  daggeld: { currency: string; sundries: string; sundries_percent: number; stay_minutes: number; effective_from: string; source?: "demo" } | null;
+  daggeld: {
+    currency: string; sundries: string; sundries_percent: number; stay_minutes: number;
+    effective_from: string; source?: "demo";
+    meals?: { kind: "lunch" | "dinner"; count: number; amount: string | null }[];
+    total?: string | null;
+  } | null;
 };
 
 export type LayoverPoint = { latitude: number; longitude: number };
@@ -807,6 +812,7 @@ async function layoverSettingsRequest<T>(path: string, init?: RequestInit): Prom
       daggeld_pdf_too_large: "The PDF is larger than 5 MB.",
       daggeld_preview_changed: "The table has changed. Preview the PDF again.",
       daggeld_replacement_required: "Confirm the same-date replacement first.",
+      daggeld_station_not_found: "No sundries rate is saved for that station and date.",
       location_changed: "The location changed. Reopen Settings and try again.",
     };
     throw new Error(messages[body?.detail as string] ?? (response.status === 422 ? "Check the entered values." : "Layover Settings unavailable."));
@@ -816,6 +822,15 @@ async function layoverSettingsRequest<T>(path: string, init?: RequestInit): Prom
 
 export const fetchLayoverStations = () => layoverSettingsRequest<Record<string, LayoverStation>>("layover-locations");
 export const fetchDaggeldTables = () => layoverSettingsRequest<{ effective_dates: string[] }>("daggeld");
+type MealValues = { lunch: string; dinner: string };
+const mealSettingsPut = (values: MealValues): RequestInit => ({
+  method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values),
+});
+export const fetchDaggeldMealTimes = () => layoverSettingsRequest<MealValues>("daggeld/meal-times");
+export const saveDaggeldMealTimes = (clocks: MealValues) =>
+  layoverSettingsRequest<MealValues>("daggeld/meal-times", mealSettingsPut(clocks));
+export const saveDaggeldStationMeals = (date: string, station: string, amounts: MealValues) =>
+  layoverSettingsRequest<MealValues>(`daggeld/${encodeURIComponent(date)}/stations/${encodeURIComponent(station)}/meals`, mealSettingsPut(amounts));
 export const saveLayoverStation = (station: string, location: LayoverStation) =>
   layoverSettingsRequest<LayoverStation>(`layover-locations/${encodeURIComponent(station)}`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(location),

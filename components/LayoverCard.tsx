@@ -184,15 +184,20 @@ export function LayoverModal({ day, onClose }: { day: ScheduleDay; onClose: () =
               </View>
               <View style={styles.section}>
                 <View style={styles.line}>
-                  <Wallet color={palette.tint} size={17} /><Text style={[styles.heading, styles.grow]}>Planned sundries</Text>
+                  <Wallet color={palette.tint} size={17} /><Text style={[styles.heading, styles.grow]}>Estimated daggeld</Text>
+                  {rates?.total != null && <Text style={styles.strong}>{rates.total} {rates.currency}</Text>}
                 </View>
                 {rates ? <>
                   <View style={styles.line}>
                     <Text style={[styles.muted, styles.grow]}>Sundries · {rates.sundries_percent}% · {Math.floor(rates.stay_minutes / 60)}h {rates.stay_minutes % 60}m on/off blocks</Text>
                     <Text style={styles.strong}>{rates.sundries} {rates.currency}</Text>
                   </View>
-                  <Text style={styles.muted}>{rates.source === "demo" ? "Demo rates" : `MyKLM rates from ${rates.effective_from}`} · Meals and total unconfirmed</Text>
-                </> : <Text style={styles.muted}>Sundries estimate unavailable</Text>}
+                  {rates.meals?.map(meal => <View style={styles.line} key={meal.kind}>
+                    <Text style={[styles.muted, styles.grow]}>{meal.kind === "lunch" ? "Lunch" : "Dinner"} × {meal.count}</Text>
+                    <Text style={styles.strong}>{meal.amount == null ? "Rate not loaded" : `${meal.amount} ${rates.currency}`}</Text>
+                  </View>)}
+                  <Text style={styles.muted}>{rates.source === "demo" ? "Demo rates" : `Rate table · ${rates.effective_from}`}</Text>
+                </> : <Text style={styles.muted}>Daggeld estimate unavailable</Text>}
               </View>
             </>
           )}

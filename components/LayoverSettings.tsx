@@ -4,7 +4,8 @@ import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import Colors from "@/constants/Colors";
 import {
-  fetchDaggeldTables, fetchLayoverStations, saveLayoverStation, uploadDaggeldTable,
+  fetchDaggeldMealTimes, fetchDaggeldTables, fetchLayoverStations, saveDaggeldMealTimes,
+  saveDaggeldStationMeals, saveLayoverStation, uploadDaggeldTable,
   type DaggeldPreview, type LayoverPoint, type LayoverStation, type RosterUploadFile,
 } from "@/services/backendApi";
 
@@ -179,7 +180,8 @@ function RatesEditor() {
     {pending && <>
       <Text style={styles.heading}>{pending.preview.effective_from} · {pending.preview.station_count} stations</Text>
       {pending.preview.warnings.map(warning => <Text style={styles.muted} key={warning}>
-        {warning === "duplicate_station_rows" ? "Identical duplicate station rows were merged." : warning}
+        {warning === "duplicate_station_rows" ? "Identical duplicate station rows were merged."
+          : warning === "saved_station_rates_retained" ? "Saved stations not listed in this PDF will be kept." : warning}
       </Text>)}
       <Text style={styles.muted}>{pending.preview.action === "replace" ? "A different table is already saved for this date."
         : pending.preview.action === "unchanged" ? "This table is already saved." : "Ready to import"}</Text>
@@ -189,7 +191,64 @@ function RatesEditor() {
       <Action label={pending.preview.action === "unchanged" ? "Done" : "Cancel preview"} disabled={busy} onPress={() => setPending(null)} />
     </>}
     {!!message && <Text accessibilityLiveRegion="polite" style={styles.muted}>{message}</Text>}
+    <MealEditor latestDate={dates?.[0]} />
   </View>;
+}
+
+function MealEditor({ latestDate }: { latestDate?: string }) {
+  const [panel, setPanel] = useState<"times" | "rates" | null>(null);
+  const [clocks, setClocks] = useState<{ lunch: string; dinner: string } | null>(null);
+  const [date, setDate] = useState<string | null>(null);
+  const [station, setStation] = useState("");
+  const [lunch, setLunch] = useState("");
+  const [dinner, setDinner] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (panel !== "times") return;
+    let active = true;
+    fetchDaggeldMealTimes().then(value => { if (active) setClocks(value); })
+      .catch(() => { if (active) setMessage("Meal times unavailable"); });
+    return () => { active = false; };
+  }, [panel]);
+
+  async function save() {
+    setBusy(true); setMessage("");
+    try {
+      if (panel === "times" && clocks) {
+        setClocks(await saveDaggeldMealTimes({ lunch: clocks.lunch.trim(), dinner: clocks.dinner.trim() }));
+        setMessage("Meal times saved");
+      } else if (panel === "rates") {
+        await saveDaggeldStationMeals((date ?? latestDate ?? "").trim(), station.trim().toUpperCase(), {
+          lunch: lunch.trim().replace(",", "."), dinner: dinner.trim().replace(",", "."),
+        });
+        setMessage("Station meal rates saved");
+      }
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not save meals"); }
+    finally { setBusy(false); }
+  }
+
+  function toggle(next: "times" | "rates") {
+    setMessage(""); setPanel(panel === next ? null : next);
+  }
+
+  return <>
+    <Action label="Cash meal times" disabled={busy} onPress={() => toggle("times")} />
+    {panel === "times" && clocks && <>
+      <Field label="Lunch (local HH:mm)" value={clocks.lunch} onChangeText={value => setClocks({ ...clocks, lunch: value })} />
+      <Field label="Dinner (local HH:mm)" value={clocks.dinner} onChangeText={value => setClocks({ ...clocks, dinner: value })} />
+      <Action label="Save meal times" icon={Save} disabled={busy} onPress={() => void save()} />
+    </>}
+    <Action label="Station meal rates" disabled={busy || !latestDate} onPress={() => toggle("rates")} />
+    {panel === "rates" && <>
+      <Field label="Rate date (YYYY-MM-DD)" value={date ?? latestDate ?? ""} onChangeText={setDate} />
+      <Field label="Station IATA code" value={station} onChangeText={setStation} />
+      <Field label="Lunch amount" value={lunch} onChangeText={setLunch} />
+      <Field label="Dinner amount" value={dinner} onChangeText={setDinner} />
+      <Action label="Save station meal rates" icon={Save} disabled={busy || !station || !lunch || !dinner} onPress={() => void save()} />
+    </>}
+    {!!message && <Text accessibilityLiveRegion="polite" style={styles.muted}>{message}</Text>}
+  </>;
 }
 
 function Field({ label, value, onChangeText, placeholder, multiline }: {
