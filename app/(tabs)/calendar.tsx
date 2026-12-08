@@ -1,6 +1,7 @@
 import { SelectedFlightDetail as CalendarFlightDetail } from "@/components/SelectedFlightDetail";
 import { briefFor, type FlightSelection } from "@/components/FlightDetailModal";
 import { TurnaroundReference } from "@/components/AmsTurnaround";
+import { OutstationTurnaround } from "@/components/OutstationTurnaround";
 import { RosterFlightRow } from "@/components/RosterFlightRow";
 import { LayoverModal, LayoverReference } from "@/components/LayoverCard";
 import { overnightStayAfter, type OvernightStay } from "@/services/layoverPresentation";
@@ -342,11 +343,12 @@ function AgendaDayCard({
           <Text style={[styles.mutedText, offDayText]}>Off</Text>
         ) : day.flights.length > 0 ? (
           <View style={styles.flightList}>
-            {day.flights.map((flight) => {
+            {day.flights.map((flight, flightIndex) => {
               const brief = briefFor(day, flight, {}, {}, false);
               return (
                 <React.Fragment key={`${day.date}-${flight.sequence}-${flight.flight_number}`}>
                   {brief && <TurnaroundReference brief={brief} onPress={() => onFlightPress({ day, flight, mode: "turnaround" })} />}
+                  <OutstationTurnaround day={day} flightIndex={flightIndex} />
                   <RosterFlightRow flight={flight} rosterDate={day.date} stationTimezones={day.station_timezones}
                     onPress={() => onFlightPress({ day, flight })} />
                 </React.Fragment>
@@ -465,6 +467,7 @@ function DayDetailModal({
       <React.Fragment key={flight.sequence}>
         {brief && <TurnaroundReference brief={brief}
           onPress={() => setFlightSelection({ day, flight, mode: "turnaround" })} />}
+        <OutstationTurnaround day={day} flightIndex={day.flights.indexOf(flight)} />
         <RosterFlightRow flight={flight} rosterDate={day.date} stationTimezones={day.station_timezones}
           onPress={() => setFlightSelection({ day, flight })} />
       </React.Fragment>

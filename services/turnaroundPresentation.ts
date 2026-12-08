@@ -1,4 +1,4 @@
-import type { AmsTurnaround, OperationsLiveData } from "./backendApi";
+import type { AmsTurnaround, OperationsLiveData, ScheduleDay } from "./backendApi";
 import type { OperationAnnotation } from "./operationsSnapshotCache";
 
 export const standChip = (stand?: string | null, mode?: OperationsLiveData["crew_transport"]) =>
@@ -8,6 +8,41 @@ function absoluteTime(value?: string | null) {
   if (!value || !/(Z|[+-]\d\d:\d\d)$/i.test(value)) return null;
   const time = Date.parse(value);
   return Number.isFinite(time) ? time : null;
+}
+
+function printedClockMinutes(value: string | null): number | null {
+  const match = value?.match(/^([01]\d|2[0-3]):?([0-5]\d)$/);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+export function outstationTurnaroundMinutes(day: ScheduleDay, flightIndex: number): number | null {
+  const inbound = day.flights[flightIndex - 1];
+  const outbound = day.flights[flightIndex];
+  const station = inbound?.arr_airport;
+  if (!station || station === "AMS" || station !== outbound?.dep_airport ||
+      outbound.sequence !== inbound.sequence + 1 ||
+      inbound.movement_kind === "deadhead" || outbound.movement_kind === "deadhead") return null;
+
+  const arrival = absoluteTime(inbound.arrival_at_utc);
+  const departure = absoluteTime(outbound.departure_at_utc);
+  if (day.duties?.length || day.publication || day.coverage === "published") {
+    const assignments = day.duties?.filter((duty) =>
+      duty.flight_sequences.includes(inbound.sequence) || duty.flight_sequences.includes(outbound.sequence));
+    if (assignments?.length !== 1 ||
+        ![inbound, outbound].every((leg) => assignments[0].flight_sequences.includes(leg.sequence))) return null;
+  } else {
+    if (day.layover?.station === station || day.duty?.overnight_station === station) return null;
+    // Legacy PDFs may only have printed clocks. Compare them at the same station without rolling over midnight.
+    if (arrival === null || departure === null) {
+      const onBlocks = printedClockMinutes(inbound.scheduled_arrival_time);
+      const offBlocks = printedClockMinutes(outbound.scheduled_departure_time);
+      return onBlocks !== null && offBlocks !== null && offBlocks > onBlocks ? offBlocks - onBlocks : null;
+    }
+    if (Math.floor(arrival / 86_400_000) !== Math.floor(departure / 86_400_000)) return null;
+  }
+
+  if (arrival === null || departure === null || departure <= arrival) return null;
+  return Math.floor(departure / 60_000) - Math.floor(arrival / 60_000);
 }
 
 export function turnaroundDurationLabel(minutes?: number | null) {

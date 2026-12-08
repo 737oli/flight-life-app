@@ -14,12 +14,10 @@ const visitLabel = (brief: AmsTurnaround) => brief.minutes_at_bmc === null
   ? "BMC time unconfirmed" : `${turnaroundDurationLabel(brief.minutes_at_bmc)} at BMC`;
 
 export function TurnaroundReference({ brief, onPress }: { brief: AmsTurnaround; onPress: () => void }) {
-  return <TouchableOpacity accessibilityRole="button" onPress={onPress} style={styles.reference}>
+  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={`AMS turnaround: ${visitLabel(brief)}`}
+    onPress={onPress} style={sheet.turnaroundReference}>
     <Timer size={17} color={brief.worth_visit === false ? palette.warning : palette.tint} />
-    <View style={styles.flex}>
-      <Text style={styles.bold}>AMS turnaround</Text>
-      <Text style={styles.muted}>{visitLabel(brief)}</Text>
-    </View>
+    <Text style={[sheet.turnaroundCaption, styles.flex]}>{visitLabel(brief)}</Text>
     <ChevronRight size={17} color={palette.tint} />
   </TouchableOpacity>;
 }
@@ -132,7 +130,6 @@ function TimingRow({ label, time, rosterDate, status, countdown, showStatus, neu
 }
 
 const styles = StyleSheet.create({
-  reference: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6, paddingHorizontal: 10 },
   flex: { flex: 1 },
   totals: { flexDirection: "row", gap: 12 },
   bmcTotal: { borderLeftWidth: 1, borderLeftColor: palette.border, paddingLeft: 12 },

@@ -6,6 +6,7 @@ import { AiAdvisorPanel } from "@/components/AiAdvisorPanel";
 import { LayoverModal, LayoverReference } from "@/components/LayoverCard";
 import { dashboardDutyDays, dashboardDutyTimeline, type OvernightStay } from "@/services/layoverPresentation";
 import { TurnaroundReference } from "@/components/AmsTurnaround";
+import { OutstationTurnaround } from "@/components/OutstationTurnaround";
 import { RosterFlightRow } from "@/components/RosterFlightRow";
 import { aircraftChips, departureTargetDelay } from "@/services/flightOperationsPresentation";
 import { standChip } from "@/services/turnaroundPresentation";
@@ -569,7 +570,7 @@ function ScheduleDayCard({
         <>
           {dayModel.isFlightDuty && day.flights.length > 0 ? (
             <View style={styles.flightList}>
-              {day.flights.map((flight) => {
+              {day.flights.map((flight, flightIndex) => {
                 const flightLegId = flight.flight_leg_id;
                 const operationState = flightLegId ? operationStates[flightLegId] : undefined;
                 const annotation = getOperationAnnotation(
@@ -591,6 +592,7 @@ function ScheduleDayCard({
                   </Text>
                 )}
                 {brief && <TurnaroundReference brief={brief} onPress={() => onFlightPress(day, flight, "turnaround")} />}
+                <OutstationTurnaround day={day} flightIndex={flightIndex} />
                 <RosterFlightRow flight={flight} rosterDate={day.date} stationTimezones={day.station_timezones}
                   onPress={() => onFlightPress(day, flight)}
                   highlighted={flightLegId === highlightedFlightLegId}>

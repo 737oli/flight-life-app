@@ -218,6 +218,17 @@ export const styles = StyleSheet.create({
     gap: 8,
     marginTop: 12,
   },
+  turnaroundReference: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+  },
+  turnaroundCaption: {
+    color: Colors.light.secondary,
+    fontSize: 13,
+  },
   flightRow: {
     alignItems: "center",
     backgroundColor: "#fff",

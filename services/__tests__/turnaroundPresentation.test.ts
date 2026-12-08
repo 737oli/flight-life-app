@@ -1,6 +1,69 @@
-import { countdownText, selectBrief, standChip, turnaroundDurationLabel, turnaroundTimingStatus } from "../turnaroundPresentation";
-import type { AmsTurnaround } from "../backendApi";
+import { countdownText, outstationTurnaroundMinutes, selectBrief, standChip, turnaroundDurationLabel, turnaroundTimingStatus } from "../turnaroundPresentation";
+import type { AmsTurnaround, ScheduleDay } from "../backendApi";
 import type { OperationAnnotation } from "../operationsSnapshotCache";
+
+const outstationDay: ScheduleDay = {
+  date: "2026-12-08", weekday: "Tue", kind: "flight_duty", duty: null,
+  hotel: null, taxis: [], warnings: [],
+  flights: [
+    { sequence: 1, flight_number: "ZZ101", dep_airport: "AMS", arr_airport: "TST",
+      scheduled_departure_time: "2200", scheduled_arrival_time: "2340", aircraft_code: null,
+      arrival_at_utc: "2026-12-08T23:40:00Z" },
+    { sequence: 2, flight_number: "ZZ102", dep_airport: "TST", arr_airport: "AMS",
+      scheduled_departure_time: "0025", scheduled_arrival_time: "0200", aircraft_code: null,
+      departure_at_utc: "2026-12-09T00:25:00Z" },
+  ],
+};
+
+test("scheduled outstation turns work across UTC midnight within one duty", () => {
+  const day: ScheduleDay = { ...outstationDay, duties: [{
+    sequence: 1, start_at_utc: "2026-12-08T21:00:00Z", end_at_utc: "2026-12-09T02:30:00Z",
+    check_in_airport: "AMS", check_out_airport: "AMS", flight_sequences: [1, 2], reported_fdp_minutes: null,
+  }] };
+  expect(outstationTurnaroundMinutes(day, 0)).toBeNull();
+  expect(outstationTurnaroundMinutes(day, 1)).toBe(45);
+  expect(outstationTurnaroundMinutes({ ...day, duties: [
+    { ...day.duties![0], flight_sequences: [1] },
+    { ...day.duties![0], sequence: 2, flight_sequences: [2] },
+  ] }, 1)).toBeNull();
+});
+
+test.each([
+  ["different station", {}, { dep_airport: "SYN" }],
+  ["AMS", { arr_airport: "AMS" }, { dep_airport: "AMS" }],
+  ["missing intervening leg", {}, { sequence: 3 }],
+  ["missing time", {}, { departure_at_utc: null, scheduled_departure_time: null }],
+  ["invalid time order", {}, { departure_at_utc: "2026-12-08T23:20:00Z" }],
+  ["deadhead", {}, { movement_kind: "deadhead" as const }],
+])("omits a turn for %s", (_label, inbound, outbound) => {
+  expect(outstationTurnaroundMinutes({ ...outstationDay, flights: [
+    { ...outstationDay.flights[0], ...inbound }, { ...outstationDay.flights[1], ...outbound },
+  ] }, 1)).toBeNull();
+});
+
+test("uses consecutive legs on the same UTC date for an older roster without explicit duties", () => {
+  const flights = [outstationDay.flights[0], { ...outstationDay.flights[1], departure_at_utc: "2026-12-08T23:55:00Z" }];
+  expect(outstationTurnaroundMinutes({ ...outstationDay, flights }, 1)).toBe(15);
+  expect(outstationTurnaroundMinutes({ ...outstationDay, flights, coverage: "published" }, 1)).toBeNull();
+  expect(outstationTurnaroundMinutes({ ...outstationDay, flights, duty: {
+    type: "Fld", start: null, end: null, end_next_day: false, overnight_station: "TST",
+  } }, 1)).toBeNull();
+  expect(outstationTurnaroundMinutes(outstationDay, 1)).toBeNull();
+});
+
+test("uses printed clocks at the same station on a local roster", () => {
+  const flights = [
+    { ...outstationDay.flights[0], arrival_at_utc: null, scheduled_arrival_time: "1435" },
+    { ...outstationDay.flights[1], departure_at_utc: null, scheduled_departure_time: "1520" },
+  ];
+  expect(outstationTurnaroundMinutes({ ...outstationDay, flights }, 1)).toBe(45);
+  expect(outstationTurnaroundMinutes({ ...outstationDay, flights: [
+    flights[0], { ...flights[1], scheduled_departure_time: "0020" },
+  ] }, 1)).toBeNull();
+  expect(outstationTurnaroundMinutes({ ...outstationDay, flights: [
+    flights[0], { ...flights[1], scheduled_departure_time: "1560" },
+  ] }, 1)).toBeNull();
+});
 
 test("turnaround durations switch to hours and minutes only above 60 minutes", () => {
   expect(turnaroundDurationLabel(null)).toBe("—");
