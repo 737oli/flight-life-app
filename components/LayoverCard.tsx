@@ -7,6 +7,7 @@ import { fetchLayover, type LayoverDetail, type LayoverPreview } from "@/service
 import { formatDisplayDate } from "@/services/decisionPresentation";
 import { hotelWeatherLabel, type OvernightStay } from "@/services/layoverPresentation";
 import { useTimeDisplay } from "@/services/TimeDisplayProvider";
+import { useBackendOnline } from "@/services/useBackendOnline";
 import { displayTime } from "@/services/timeDisplay";
 import { styles as dashboard } from "./flightDashboardStyles";
 import { DaggeldDetail, daggeldEuroTotal } from "./DaggeldDetail";
@@ -59,16 +60,24 @@ export function LayoverReference({ plan, onPress, style }: {
 export function LayoverModal({ stay, onClose }: { stay: OvernightStay; onClose: () => void }) {
   const { mode } = useTimeDisplay();
   const { arrivalDay } = stay;
-  const [detail, setDetail] = useState<LayoverDetail | null>(null);
+  const online = useBackendOnline();
+  const [fetchedDetail, setDetail] = useState<LayoverDetail | null>(null);
+  const detail = online ? fetchedDetail : null;
   const [error, setError] = useState(false);
   const [revision, retry] = useState(0);
   const [showDaggeld, setShowDaggeld] = useState(false);
   useEffect(() => {
+    if (!online) {
+      setDetail(null);
+      setShowDaggeld(false);
+      return;
+    }
+    setError(false);
     let active = true;
     fetchLayover(arrivalDay).then(result => { if (active) setDetail(result); })
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  }, [arrivalDay, revision]);
+  }, [arrivalDay, revision, online]);
 
   const plan = detail ?? stay.plan;
   const { timezone } = plan;
@@ -110,7 +119,7 @@ export function LayoverModal({ stay, onClose }: { stay: OvernightStay; onClose: 
             <View style={[styles.grow, styles.divided]}><Text style={styles.muted}>Hotel pickup</Text><Text style={styles.pickupTime}>{pickup ?? "—"}</Text></View>
           </View>
 
-          {!detail && (error ? (
+          {!online ? <Text style={styles.muted}>Taxi, weather and daggeld details require a connection</Text> : !detail && (error ? (
             <View style={styles.line}>
               <Text style={styles.muted}>Layover details unavailable</Text>
               <Pressable accessibilityRole="button" style={styles.button}

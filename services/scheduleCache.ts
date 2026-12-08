@@ -4,6 +4,9 @@ import {clearHostedCache, cloudBuild, getHostedCache, setHostedCache} from "./ho
 import type { NextSevenDaysSchedule } from "@/services/backendApi";
 
 const SCHEDULE_CACHE_KEY = "flightLife.nextSevenDaysSchedule";
+const AGENDA_CACHE_KEY = "flightLife.rosterAgenda.v1";
+type Slot = "schedule" | "agenda";
+const storageKey = (slot: Slot) => slot === "agenda" ? AGENDA_CACHE_KEY : SCHEDULE_CACHE_KEY;
 
 export type CachedSchedule = {
   cachedAt: string;
@@ -11,24 +14,22 @@ export type CachedSchedule = {
 };
 
 export const saveScheduleCache = async (
-  schedule: NextSevenDaysSchedule
+  schedule: NextSevenDaysSchedule,
+  slot: Slot = "schedule",
 ): Promise<CachedSchedule> => {
   const cachedSchedule = {
     cachedAt: new Date().toISOString(),
     schedule,
   };
-  if (cloudBuild()) setHostedCache(JSON.stringify(cachedSchedule));
-  else await AsyncStorage.setItem(SCHEDULE_CACHE_KEY, JSON.stringify(cachedSchedule));
+  if (cloudBuild()) setHostedCache(JSON.stringify(cachedSchedule), slot);
+  else await AsyncStorage.setItem(storageKey(slot), JSON.stringify(cachedSchedule));
   return cachedSchedule;
 };
 
-export const loadScheduleCache = async (): Promise<CachedSchedule | null> => {
-  const value = cloudBuild() ? getHostedCache() : await AsyncStorage.getItem(SCHEDULE_CACHE_KEY);
-  if (!value) {
-    return null;
-  }
-
+export const loadScheduleCache = async (slot: Slot = "schedule"): Promise<CachedSchedule | null> => {
   try {
+    const value = cloudBuild() ? getHostedCache(slot) : await AsyncStorage.getItem(storageKey(slot));
+    if (!value) return null;
     const parsed = JSON.parse(value) as CachedSchedule;
     if (!parsed.schedule || !Array.isArray(parsed.schedule.days)) {
       return null;
@@ -41,5 +42,5 @@ export const loadScheduleCache = async (): Promise<CachedSchedule | null> => {
 
 export const clearScheduleCache = async (): Promise<void> => {
   if (cloudBuild()) return clearHostedCache();
-  await AsyncStorage.removeItem(SCHEDULE_CACHE_KEY);
+  await AsyncStorage.multiRemove([SCHEDULE_CACHE_KEY, AGENDA_CACHE_KEY]);
 };

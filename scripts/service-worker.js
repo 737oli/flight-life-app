@@ -20,25 +20,19 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || origin !== self.location.origin) return;
   let shellPath;
   try {
-    shellPath = pathname.replace(/(?:\.html|\/)$/, "")
-      .split("/").map((segment) => encodeURIComponent(decodeURIComponent(segment))).join("/") || "/";
+    shellPath = pathname.split("/").map((segment) =>
+      encodeURIComponent(decodeURIComponent(segment))).join("/");
   } catch {
     return;
   }
-  // Only serve assets and routes from the exported shell. API calls bypass the worker.
-  if (!SHELL_PATHS.has(shellPath)) shellPath += "/";
-  if (!SHELL_PATHS.has(shellPath)) return;
+  if (request.mode === "navigate") {
+    const route = shellPath.replace(/(?:\/index\.html|\.html|\/)$/, "") || "/";
+    shellPath = ROUTES[route];
+  } else if (!SHELL_PATHS.has(shellPath)) return;
+  if (!shellPath) return;
 
   event.respondWith((async () => {
-    const cached = async () => (await caches.open(CACHE_NAME)).match(shellPath);
-    if (request.mode === "navigate") {
-      try {
-        return await fetch(request);
-      } catch {
-        return await cached() ?? Response.error();
-      }
-    }
-
-    return await cached() ?? fetch(request);
+    // Keep the document and its hashed bundles on the same release, even during a deploy.
+    return await (await caches.open(CACHE_NAME)).match(shellPath) ?? fetch(request);
   })());
 });

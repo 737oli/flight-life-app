@@ -1,5 +1,6 @@
 import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
 import { useTimeDisplay } from "@/services/TimeDisplayProvider";
+import { useBackendOnline } from "@/services/useBackendOnline";
 import Colors from "@/constants/Colors";
 import { AiAdvisorPanel } from "@/components/AiAdvisorPanel";
 import {
@@ -53,6 +54,7 @@ type DecisionCardModel = {
 export default function DecisionsScreen() {
   const rosterRevision = useRosterRefreshRevision();
   const focused = useIsFocused();
+  const online = useBackendOnline();
   const [cards, setCards] = useState<DecisionCardModel[]>([]);
   const [loadState, setLoadState] = useState<DecisionLoadState>("loading");
   const [refreshing, setRefreshing] = useState(false);
@@ -67,6 +69,11 @@ export default function DecisionsScreen() {
   const latestLoad = useRef(0);
   const loadDecisions = useCallback(async (asRefresh = false) => {
     const requestId = ++latestLoad.current;
+    if (!online) {
+      setRefreshing(false);
+      setPendingOverride(null);
+      return;
+    }
     if (asRefresh) {
       setRefreshing(true);
     }
@@ -106,7 +113,7 @@ export default function DecisionsScreen() {
     } finally {
       if (requestId === latestLoad.current) setRefreshing(false);
     }
-  }, []);
+  }, [online]);
 
   useEffect(() => {
     if (focused) {
@@ -180,7 +187,10 @@ export default function DecisionsScreen() {
           <Text style={styles.subtitle}>{headerSubtitle}</Text>
         </View>
 
-        {loadState === "loading" ? (
+        {!online ? (
+          <StatePanel detail="Reconnect to view recommendations or change a decision."
+            icon="error" title="Decisions unavailable offline" />
+        ) : loadState === "loading" ? (
           <StatePanel icon="loading" title="Loading decisions" />
         ) : loadState === "error" ? (
           <StatePanel

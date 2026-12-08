@@ -13,11 +13,13 @@ import { rosterCoverageLabel, rosterSourceNotice } from "@/services/rosterPresen
 import { useTimeDisplay } from "@/services/TimeDisplayProvider";
 import { displayTime, dutyClock, rosterClock, timeModeLabel } from "@/services/timeDisplay";
 import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
+import { loadScheduleCache } from "@/services/scheduleCache";
+import { syncRosterAgenda } from "@/services/syncRosterAgenda";
+import { useBackendOnline } from "@/services/useBackendOnline";
 import Colors from "@/constants/Colors";
 import {
   fetchNextSevenDaysSchedule,
   fetchRosterCycleWeeks,
-  fetchScheduleRange,
   fetchStayVsHomeDecision,
   ScheduleDay,
   ScheduleFlight,
@@ -80,6 +82,8 @@ export default function CalendarScreen() {
   const { mode } = useTimeDisplay();
   const rosterRevision = useRosterRefreshRevision();
   const focused = useIsFocused();
+  const online = useBackendOnline();
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [schedule, setSchedule] = useState<ScheduleResponse | null>(null);
   const [cycleWeeks, setCycleWeeks] = useState<RosterCycleWeeks>({});
   const [decisionSummaries, setDecisionSummaries] = useState<Record<string, DecisionSummary>>({});
@@ -136,9 +140,29 @@ export default function CalendarScreen() {
       setRefreshing(true);
     }
     try {
+      const agenda = await loadScheduleCache("agenda");
+      const saved = agenda ?? await loadScheduleCache();
+      if (requestId !== latestLoad.current) return;
+      if (saved) {
+        setSchedule(saved.schedule);
+        setCachedAt(saved.cachedAt);
+        setLoadState(saved.schedule.status === "empty" ? "empty" : "ready");
+      }
+      if (!online) {
+        setDecisionSummaries({});
+        setSelectedDecision(null);
+        if (!saved) {
+          setLoadState("error");
+          setErrorMessage("No roster saved on this device");
+        }
+        return;
+      }
       const seedSchedule = await fetchNextSevenDaysSchedule();
       if (requestId !== latestLoad.current) return;
       const range = currentRosterRange(seedSchedule);
+      const rangeSchedule = await syncRosterAgenda(seedSchedule);
+      if (requestId !== latestLoad.current) return;
+      setCachedAt(null);
 
       if (!range) {
         setSchedule(seedSchedule);
@@ -149,8 +173,6 @@ export default function CalendarScreen() {
         return;
       }
 
-      const rangeSchedule = await fetchScheduleRange(range);
-      if (requestId !== latestLoad.current) return;
       setSchedule(rangeSchedule);
       setCycleWeeks({});
       setLoadState("ready");
@@ -161,15 +183,14 @@ export default function CalendarScreen() {
       }).catch(() => { /* Cycle labels are optional. */ });
     } catch (error) {
       if (requestId !== latestLoad.current) return;
-      setSchedule(null);
       setCycleWeeks({});
       setDecisionSummaries({});
-      setLoadState("error");
+      setLoadState(current => current === "ready" ? current : "error");
       setErrorMessage(error instanceof Error ? error.message : "Calendar unavailable");
     } finally {
       if (requestId === latestLoad.current) setRefreshing(false);
     }
-  }, [loadDecisionSummaries]);
+  }, [loadDecisionSummaries, online]);
 
   useEffect(() => {
     if (focused) {
@@ -200,6 +221,10 @@ export default function CalendarScreen() {
           <Text style={styles.title}>Calendar</Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
         </View>
+
+        {cachedAt && <Text style={styles.warningText}>
+          Cached roster · synced {displayTime(cachedAt, mode, { device: true, day: true })}
+        </Text>}
 
         {rosterSourceNotice(schedule?.roster_source) && (
           <Text style={styles.warningText}>{rosterSourceNotice(schedule?.roster_source)}</Text>
@@ -238,7 +263,7 @@ export default function CalendarScreen() {
                   <React.Fragment key={day.date}>
                     <AgendaDayCard
                       day={day}
-                      decisionSummary={decisionSummaries[day.date] ?? null}
+                      decisionSummary={online ? decisionSummaries[day.date] ?? null : null}
                       onDecisionPress={handleDecisionPress}
                       onPress={setSelectedDay}
                       onFlightPress={setSelectedFlight}

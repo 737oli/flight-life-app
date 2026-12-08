@@ -42,6 +42,9 @@ import { useRosterRefreshRevision } from "@/services/sharedRosterSync";
 import { amsterdamIsoDate } from "@/services/decisionSchedule";
 import { isOperationsDay, sameDayFlights } from "@/services/operationsDay";
 import { loadScheduleCache, saveScheduleCache } from "@/services/scheduleCache";
+import { syncRosterAgenda } from "@/services/syncRosterAgenda";
+import { useBackendOnline } from "@/services/useBackendOnline";
+import { checkSession } from "@/services/hostedSession";
 import { useIsFocused } from "@react-navigation/native";
 import { router } from "expo-router";
 import {
@@ -150,23 +153,37 @@ export default function TodayScreen() {
     if (isCurrent()) setDecisionSummaries(Object.fromEntries(entries));
   }, [clearDecisionSummaries]);
 
+  const online = useBackendOnline();
   const latestLoad = useRef(0);
   const pendingOps = useRef(new Set<number>());
   const lastOpsFetch = useRef(new Map<number, number>());
   const loadSchedule = useCallback(async () => {
     const requestId = ++latestLoad.current;
-    setToday(amsterdamIsoDate());
+    const date = amsterdamIsoDate();
+    setToday(date);
     try {
-      const cache = await loadScheduleCache();
+      const recent = await loadScheduleCache();
+      const agenda = !online ? await loadScheduleCache("agenda") : null;
+      const cache = agenda &&
+        (!recent || agenda.cachedAt >= recent.cachedAt || recent.schedule.start_date < date) &&
+        agenda.schedule.start_date <= date && agenda.schedule.end_date >= date ? agenda : recent;
       if (requestId !== latestLoad.current) return;
-      if (cache && requestId === 1) {
-        setSchedule(cache.schedule);
+      if (cache && (requestId === 1 || !online)) {
+        setSchedule({...cache.schedule, days:cache.schedule.days.filter(day => day.date >= date)});
         setSource("cache");
         setCachedSchedule(cache);
         setLoading(false);
       }
     } catch {
       // The schedule can still be fetched when local storage is unavailable.
+    }
+
+    if (!online) {
+      setOperationStates({});
+      setOperationSnapshots({});
+      clearDecisionSummaries();
+      setLoading(false);
+      return;
     }
 
     try {
@@ -184,13 +201,14 @@ export default function TodayScreen() {
       });
       setSource(response.status === "empty" ? "empty" : "backend");
       setErrorMessage(null);
+      void syncRosterAgenda(response).catch(() => {});
       const snapshots = await scheduleSnapshots(response);
       if (requestId !== latestLoad.current) return;
       setOperationSnapshots(snapshots);
+      const saved = await saveScheduleCache(response).catch(() => null);
+      if (requestId !== latestLoad.current) return;
+      setCachedSchedule(saved);
       if (response.status !== "empty") {
-        const saved = await saveScheduleCache(response);
-        if (requestId !== latestLoad.current) return;
-        setCachedSchedule(saved);
         void loadDecisionSummaries(response, () => requestId === latestLoad.current);
       } else {
         clearDecisionSummaries();
@@ -202,7 +220,7 @@ export default function TodayScreen() {
       setOperationStates({});
       if (cache) {
         setCachedSchedule(cache);
-        setSchedule(cache.schedule);
+        setSchedule({...cache.schedule, days:cache.schedule.days.filter(day => day.date >= date)});
         setSource("cache");
         setErrorMessage("Backend unavailable");
         const snapshots = await scheduleSnapshots(cache.schedule);
@@ -221,7 +239,7 @@ export default function TodayScreen() {
         setLoading(false);
       }
     }
-  }, [clearDecisionSummaries, loadDecisionSummaries]);
+  }, [clearDecisionSummaries, loadDecisionSummaries, online]);
 
   const loadOperations = useCallback(
     async (flightLegId: number | undefined, force = false) => {
@@ -283,6 +301,10 @@ export default function TodayScreen() {
   );
 
   const refreshDashboard = useCallback(async () => {
+    if (!online) {
+      void checkSession();
+      return;
+    }
     setRefreshing(true);
     try {
       const response = await loadSchedule();
@@ -293,7 +315,7 @@ export default function TodayScreen() {
     } finally {
       setRefreshing(false);
     }
-  }, [loadSchedule, loadOperations]);
+  }, [loadSchedule, loadOperations, online]);
 
   useEffect(() => {
     if (focused) {
@@ -312,8 +334,8 @@ export default function TodayScreen() {
   }, [focused, source]);
   const dutyDays = useMemo(() => dashboardDutyDays(schedule?.days ?? []), [schedule]);
   const nextOperationalFlight = useMemo(
-    () => (focused && source === "backend" ? findNextOperationalFlight(dutyDays, opsClock) : null),
-    [dutyDays, focused, source, opsClock]
+    () => (focused && online && source === "backend" ? findNextOperationalFlight(dutyDays, opsClock) : null),
+    [dutyDays, focused, online, source, opsClock]
   );
   useEffect(() => {
     const today = amsterdamIsoDate(new Date(opsClock));
@@ -404,7 +426,7 @@ export default function TodayScreen() {
         ) : !schedule || (schedule.status === "empty" && schedule.roster_source?.mode !== "shared") ? (
           <View style={styles.statePanel}>
             <FileUp color={Colors.light.tint} size={24} />
-            <Text style={styles.stateTitle}>No roster imported</Text>
+            <Text style={styles.stateTitle}>{online ? "No roster imported" : "No roster saved on this device"}</Text>
             <TouchableOpacity
               accessibilityRole="button"
               onPress={() => router.navigate("/settings" as never)}
@@ -428,9 +450,9 @@ export default function TodayScreen() {
                 <ScheduleDayCard
                   day={day}
                   highlightedFlightLegId={nextOperationalFlight?.flight.flight_leg_id ?? null}
-                  operationSnapshots={operationSnapshots}
-                  operationStates={operationStates}
-                  decisionSummary={source === "backend" ? decisionSummaries[day.date] ?? null : null}
+                  operationSnapshots={online ? operationSnapshots : {}}
+                  operationStates={online ? operationStates : {}}
+                  decisionSummary={online && source === "backend" ? decisionSummaries[day.date] ?? null : null}
                   onFlightPress={handleFlightPress}
                   onDecisionPress={handleDecisionPress}
                 />
@@ -445,15 +467,15 @@ export default function TodayScreen() {
 
       <FlightDetailModal
         key={selectedFlight ? `${selectedFlight.day.date}-${selectedFlight.flight.sequence}` : "closed"}
-        brief={selectedFlight && briefFor(selectedFlight.day, selectedFlight.flight, operationStates, operationSnapshots, source === "cache")}
-        canLoadOperations={source === "backend"}
+        brief={selectedFlight && briefFor(selectedFlight.day, selectedFlight.flight, online ? operationStates : {}, online ? operationSnapshots : {}, !online || source === "cache")}
+        canLoadOperations={online && source === "backend"}
         operationState={
-          selectedFlight?.flight.flight_leg_id
+          online && selectedFlight?.flight.flight_leg_id
             ? operationStates[selectedFlight.flight.flight_leg_id]
             : undefined
         }
         operationSnapshot={
-          selectedFlight?.flight.flight_leg_id
+          online && selectedFlight?.flight.flight_leg_id
             ? operationSnapshots[selectedFlight.flight.flight_leg_id]
             : undefined
         }

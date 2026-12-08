@@ -47,11 +47,37 @@ it("locks actions on a dropped connection and clears prior site caches on sign-o
   await checkSession();
   storage.set("flightLife.nextSevenDaysSchedule", "old schedule");
   setHostedCache("planned");
+  setHostedCache("full agenda", "agenda");
   (global.fetch as jest.Mock).mockRejectedValueOnce(new Error("offline"));
   await expect(apiFetch("/api/preferences")).rejects.toThrow("offline");
   expect(getAccess().mode).toBe("offline");
   expect(getHostedCache()).toBe("planned");
+  expect(getHostedCache("agenda")).toBe("full agenda");
   await signOut();
   expect(storage.has("flightLife.nextSevenDaysSchedule")).toBe(false);
   expect(getHostedCache()).toBeNull();
+  expect(getHostedCache("agenda")).toBeNull();
+});
+
+it("opens cached data before a cold session response and locks on rejection", async () => {
+  await checkSession();
+  setHostedCache("planned");
+  setHostedCache("full agenda", "agenda");
+  const startup = jest.isolateModulesAsync(async () => {
+    const fresh = await import("../hostedSession");
+    let respond!: (response: Response) => void;
+    (global.fetch as jest.Mock).mockImplementationOnce(() =>
+      new Promise<Response>(resolve => { respond = resolve; }));
+    const pending = fresh.checkSession();
+    expect(fresh.getAccess().mode).toBe("offline");
+    expect(fresh.getHostedCache()).toBe("planned");
+    expect(fresh.getHostedCache("agenda")).toBe("full agenda");
+    await expect(fresh.apiFetch("/api/preferences", {method: "PATCH"})).rejects.toThrow("Session required");
+    respond(new Response(null, {status: 401}));
+    await pending;
+    expect(fresh.getAccess().mode).toBe("locked");
+    expect(fresh.getHostedCache()).toBeNull();
+    expect(fresh.getHostedCache("agenda")).toBeNull();
+  });
+  await startup;
 });
