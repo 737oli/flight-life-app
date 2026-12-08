@@ -358,7 +358,7 @@ export type FlightOperationsResponse = {
   operations_window?: "same_day";
   minutes_until_departure: number | null;
   scheduled: OperationsScheduledFlight;
-  walking_start: OperationsWalkingStart;
+  walking_start: OperationsWalkingStart | null;
   live: OperationsLiveData | null;
   warnings: string[];
 };

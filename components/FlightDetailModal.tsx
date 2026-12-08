@@ -73,7 +73,7 @@ function FullFlightDetail({
   }, [visible, canLoadOperations, flight?.flight_leg_id, day]);
   const annotation = getOperationAnnotation(operations, operationSnapshot ?? null);
   const sourceBadge = operationsBadge(operations, annotation?.source, operationsUnavailable);
-  const walking = !brief ? operations?.walking_start : undefined;
+  const walking = !brief && flight?.dep_airport === "AMS" ? operations?.walking_start : undefined;
   const transportMode = annotation?.crew_transport;
   const inlineLeave = Boolean(annotation?.parking_position && (transportMode === "bus" || transportMode === "walk"));
   const leaveTime = rosterClock(walking?.at, walking?.time, mode, departureZone, day?.date);
@@ -150,7 +150,7 @@ function FullFlightDetail({
                 {!inlineLeave && walking?.time && (
                   <DetailRow
                     icon={MapPin}
-                    label={flight?.dep_airport === "AMS" ? "Leave Crew Centre" : "Start walking"}
+                    label="Leave Crew Centre"
                     value={leaveTime}
                     trailing={leaveCountdown}
                   />
