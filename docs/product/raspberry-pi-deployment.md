@@ -53,7 +53,7 @@ The backend runs `alembic upgrade head` on startup. Run Compose from the existin
 
 ## Switch to the Flight desk roster
 
-1. Set a dedicated `KLM_API_TOKEN` in the Pi's ignored Compose env file and leave `FLIGHT_LIFE_SHARED_ROSTER_ENABLED=false`. The default `KLM_API_URL` is `https://klm-document-parser.onrender.com`. Keep the parser credential on the backend.
+1. Set a dedicated `FlightDeskAPIToken` in the Pi's ignored Compose env file and leave `FLIGHT_LIFE_SHARED_ROSTER_ENABLED=false`. The default `KLM_API_URL` is `https://klm-document-parser.onrender.com`. Keep the parser credential on the backend.
 2. Run `docker compose up -d --build` with the existing named volumes. The startup migration adds publication and refresh fields to SQLite.
 3. On the iPhone over Tailscale, open **Settings → Import Duty**. Review a currently published Duty Plan and one revised publication against the saved Flight Life roster. Resolve unexpected times, leg order, and coverage differences against the source before switching. Preview leaves the local schedule and manual decisions intact.
 4. Save a private SQLite backup with the backend stopped. Set `FLIGHT_LIFE_SHARED_ROSTER_ENABLED=true` and recreate the backend with `docker compose up -d`. Use one backend worker for shared refresh coordination. Open **Import Duty**, review the preview, and tap **Import schedule**. Verify Home, Calendar, and eligible AMS-ending Decisions on the iPhone. Historical import records and source-PDF cleanup remain accessible through the backend API.
