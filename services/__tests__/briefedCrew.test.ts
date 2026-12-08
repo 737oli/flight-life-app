@@ -17,6 +17,19 @@ test("groups all printed roles without sorting people or roles", () => {
     { role: "CA", name: "Three" }])).toEqual([["CA", ["One", "Three"]], ["FO", ["Two"]]]);
 });
 
+test("shows given and middle names before a comma-separated family name", () => {
+  expect(groupCrew([
+    { role: "FO", name: "Example-Smith, Alex Robin" },
+    { role: "FO", name: "Example-Smith, Robin, Alex" },
+    { role: "FO", name: "de Example, Jamie" },
+    { role: "CA", name: "Morgan Example" },
+    { role: "CA", name: "Name not supplied" },
+  ])).toEqual([
+    ["FO", ["Alex Robin Example-Smith", "Alex Robin Example-Smith", "Jamie de Example"]],
+    ["CA", ["Morgan Example", "Name not supplied"]],
+  ]);
+});
+
 test.each([
   ["Captain", "pilot"], [" f/o ", "pilot"], ["First Officer", "pilot"],
   ["Purser", "purser"], ["CA", "cabin"], ["Cabin Crew", "cabin"], ["Observer", "other"],

@@ -8,7 +8,10 @@ export function groupCrew(crew: { role: string; name: string }[]) {
   const groups = new Map<string, string[]>();
   for (const { role, name } of crew) {
     if (!groups.has(role)) groups.set(role, []);
-    groups.get(role)!.push(name);
+    const parts = name.split(",").map(part => part.trim());
+    groups.get(role)!.push(parts.length > 1 && parts.length <= 3 && parts.every(Boolean)
+      ? parts.reverse().join(" ")
+      : name);
   }
   return Array.from(groups.entries());
 }
