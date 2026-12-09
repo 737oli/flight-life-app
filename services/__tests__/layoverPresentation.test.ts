@@ -1,4 +1,4 @@
-import { dashboardDutyDays, dashboardDutyTimeline, hotelWeatherLabel, overnightStayAfter } from "../layoverPresentation";
+import { dashboardDutyDays, dashboardDutyTimeline, hotelWeatherLabel, layoverArrivalDisplay, overnightStayAfter } from "../layoverPresentation";
 import type { ScheduleDay } from "../backendApi";
 
 test("does not imply clear weather if a forecast field is unavailable", () => {
@@ -42,6 +42,20 @@ describe("Dashboard duty timeline", () => {
   test("does not choose a morning hotel when there are conflicting pickup links", () => {
     const ambiguous = { ...first, layover_pickups: [morning, { ...morning, arrival_day: "2030-10-10" }] };
     expect(dashboardDutyTimeline([ambiguous])[0].morningStay).toBeNull();
+  });
+
+  test("shows yesterday's estimated arrival or planned off-duty time from the morning stay", () => {
+    const withOffDuty = { ...morning, timezone: "Europe/Warsaw", off_duty_at: "2030-10-11T22:45:00Z" };
+    const [row] = dashboardDutyTimeline([{ ...first, layover_pickups: [withOffDuty] }]);
+    const plan = row.morningStay!.plan;
+    expect(layoverArrivalDisplay(plan, null, "utc")).toEqual({
+      label: "Planned off duty", time: "11 Oct 22:45Z", note: null,
+    });
+    expect(layoverArrivalDisplay(plan, {
+      minutes: 24, eta_at: "2030-10-11T23:09:00Z", source: "tomtom_no_traffic",
+    }, "local")).toEqual({
+      label: "Hotel arrival", time: "12 Oct 01:09 LT", note: "Estimate without traffic",
+    });
   });
 });
 

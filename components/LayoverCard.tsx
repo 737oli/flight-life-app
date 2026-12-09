@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Colors from "@/constants/Colors";
 import { fetchLayover, type LayoverDetail, type LayoverPreview } from "@/services/backendApi";
 import { formatDisplayDate } from "@/services/decisionPresentation";
-import { hotelWeatherLabel, type OvernightStay } from "@/services/layoverPresentation";
+import { hotelWeatherLabel, layoverArrivalDisplay, type OvernightStay } from "@/services/layoverPresentation";
 import { useTimeDisplay } from "@/services/TimeDisplayProvider";
 import { useBackendOnline } from "@/services/useBackendOnline";
 import { displayTime } from "@/services/timeDisplay";
@@ -82,7 +82,7 @@ export function LayoverModal({ stay, onClose }: { stay: OvernightStay; onClose: 
   const plan = detail ?? stay.plan;
   const { timezone } = plan;
   const pickup = displayTime(plan.pickup_at, mode, { zone: timezone, day: true });
-  const arrival = displayTime(detail?.to_hotel?.eta_at, mode, { zone: timezone, day: true });
+  const arrival = layoverArrivalDisplay(plan, detail?.to_hotel ?? null, mode);
   const alcoholCutoff = displayTime(detail?.alcohol_cutoff_at, mode, { zone: timezone, day: true });
   const location = detail?.hotel_location;
   const euroTotal = daggeldEuroTotal(detail?.daggeld ?? null);
@@ -115,7 +115,11 @@ export function LayoverModal({ stay, onClose }: { stay: OvernightStay; onClose: 
         </View>
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.keyTimes}>
-            <View style={styles.grow}><Text style={styles.muted}>Hotel arrival</Text><Text style={styles.keyTime}>{arrival ?? "—"}</Text></View>
+            <View style={styles.grow}>
+              <Text style={styles.muted}>{arrival.label}</Text>
+              <Text style={styles.keyTime}>{arrival.time ?? "—"}</Text>
+              {arrival.note && <Text style={styles.muted}>{arrival.note}</Text>}
+            </View>
             <View style={[styles.grow, styles.divided]}><Text style={styles.muted}>Hotel pickup</Text><Text style={styles.pickupTime}>{pickup ?? "—"}</Text></View>
           </View>
 
@@ -140,7 +144,8 @@ export function LayoverModal({ stay, onClose }: { stay: OvernightStay; onClose: 
                 <RefreshCw color={palette.tint} size={16} />
               </Pressable>}
             </View>
-            <TaxiRow title={`${plan.station} → Hotel`} basis="At planned off duty time"
+            <TaxiRow title={`${plan.station} → Hotel`}
+              basis={detail?.to_hotel?.source === "tomtom_no_traffic" ? "Estimate without traffic" : "At planned off duty time"}
               taxi={detail?.to_hotel ?? null} loading={!detail && !error} />
             <TaxiRow title={`Hotel → ${plan.station}`} basis="At roster pickup time"
               taxi={detail?.to_airport ?? null} loading={!detail && !error} />

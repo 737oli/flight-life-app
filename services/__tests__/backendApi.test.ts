@@ -11,6 +11,8 @@ import {
   normalizeBackendBaseUrl,
   overrideStayVsHomeDecision,
   previewSharedRoster,
+  refreshFlightCdm,
+  readFlightCdmSnapshot,
 } from "@/services/backendApi";
 
 jest.mock("@react-native-async-storage/async-storage", () => ({
@@ -30,6 +32,25 @@ const jsonResponse = (body: unknown, options: { ok?: boolean; status?: number } 
 describe("backendApi", () => {
   beforeEach(() => {
     mockFetch.mockReset();
+  });
+
+  it("uses a separate no-store POST for a manual CDM request", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ status: "rate_limited" }));
+    const { signal } = new AbortController();
+    await expect(refreshFlightCdm(42, signal)).resolves.toEqual({ status: "rate_limited" });
+    expect(mockFetch).toHaveBeenCalledWith(expect.stringMatching(/\/operations\/flights\/42\/cdm$/),
+      { method: "POST", cache: "no-store", signal });
+    mockFetch.mockResolvedValueOnce(jsonResponse({}, { ok: false, status: 404 }));
+    await expect(refreshFlightCdm(42)).resolves.toEqual({ status: "disabled" });
+  });
+
+  it("sends a pasted CDM result as plain text to the selected leg only", async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ status: "unverified_context" }));
+    const html = "<div>Synthetic result</div>";
+    await expect(readFlightCdmSnapshot(42, html)).resolves.toEqual({ status: "unverified_context" });
+    expect(mockFetch).toHaveBeenCalledWith(expect.stringMatching(/\/42\/cdm\/snapshot$/), expect.objectContaining({
+      method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: html, cache: "no-store",
+    }));
   });
 
   it("normalizes configured backend base URLs", () => {

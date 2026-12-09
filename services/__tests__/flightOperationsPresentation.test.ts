@@ -9,6 +9,8 @@ it("shows only hours and minutes, with a delay strictly beyond five minutes", ()
   expect(previousArrivalPresentation("2030-06-02T02:00:00+02:00", scheduled, now))
     .toEqual({ remaining: "1h 17m left", status: "On time" });
   expect(previousArrivalPresentation("2030-06-02T00:00:01Z", scheduled, now)?.status).toBe("Delayed");
+  expect(previousArrivalPresentation("2030-06-01T23:54:00Z", scheduled, now)?.status).toBe("Early");
+  expect(previousArrivalPresentation("2030-06-02T01:05:00Z", scheduled, now)?.status).toBe("Delayed");
   expect(previousArrivalPresentation("2030-06-01T22:00:00Z", null, now))
     .toEqual({ remaining: "0m left", status: null });
   expect(previousArrivalPresentation("2030-06-02T00:00:00", scheduled, now)).toBeNull();

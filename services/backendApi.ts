@@ -342,6 +342,7 @@ export type OperationsLiveData = {
   previous_flight_arrival: string | null;
   previous_flight_number?: string | null;
   previous_flight_estimated_on_blocks?: string | null;
+  previous_flight_estimated_arrival?: string | null;
   previous_flight_scheduled_arrival?: string | null;
   aircraft_registration: string | null;
   aircraft_type: string | null;
@@ -362,6 +363,12 @@ export type FlightOperationsResponse = {
   live: OperationsLiveData | null;
   warnings: string[];
 };
+
+export type FlightCdmResponse =
+  | { status: "ok"; source: "schiphol_cdm"; retrieved_at: string | null; page_time?: string; tobt: string | null;
+      tsat: string | null; ctot: string | null; departure_runway: string | null }
+  | { status: "disabled" | "not_eligible" | "unavailable" | "rate_limited" | "not_found" |
+      "ambiguous" | "unrecognized_result" | "unverified_context" };
 
 export type AmsTurnaround = {
   basis: string;
@@ -860,6 +867,26 @@ export function uploadDaggeldTable(file: RosterUploadFile, confirm?: DaggeldPrev
     if (confirm.action === "replace") body.append("replace", "true");
   }
   return layoverSettingsRequest<DaggeldPreview>(`daggeld/${confirm ? "confirm" : "preview"}`, { method: "POST", body });
+}
+
+export async function refreshFlightCdm(flightLegId: number, signal?: AbortSignal): Promise<FlightCdmResponse> {
+  const base = await requestBaseUrl();
+  const response = await fetch(`${base}/operations/flights/${flightLegId}/cdm`, {
+    method: "POST", cache: "no-store", signal,
+  });
+  if (response.status === 404) return { status: "disabled" };
+  if (!response.ok) return { status: "unavailable" };
+  return response.json();
+}
+
+export async function readFlightCdmSnapshot(flightLegId: number, html: string, signal?: AbortSignal): Promise<FlightCdmResponse> {
+  const base = await requestBaseUrl();
+  const response = await fetch(`${base}/operations/flights/${flightLegId}/cdm/snapshot`, {
+    method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" },
+    body: html, cache: "no-store", signal,
+  });
+  if (!response.ok) return { status: "unavailable" };
+  return response.json();
 }
 
 export const fetchFlightOperations = async (

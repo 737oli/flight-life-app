@@ -30,11 +30,12 @@ export function previousArrivalPresentation(estimated?: string | null, scheduled
   if (!estimate) return null;
   const deadline = Date.parse(estimate);
   const planned = zonedInstant(scheduled);
+  const difference = planned ? deadline - Date.parse(planned) : null;
   const minutes = Math.max(0, Math.ceil((deadline - now) / 60_000));
   const hours = Math.floor(minutes / 60);
   return {
     remaining: hours ? `${hours}h ${minutes % 60}m left` : `${minutes}m left`,
-    status: !planned ? null : deadline - Date.parse(planned) > 5 * 60_000 ? "Delayed" : "On time",
+    status: difference === null ? null : difference > 5 * 60_000 ? "Delayed" : difference < 0 ? "Early" : "On time",
   };
 }
 
